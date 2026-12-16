@@ -69,6 +69,7 @@ async function loadLod2() {
     const ct = r.headers.get('content-type') || '', txt = await r.text();
     if (!r.ok) throw new Error(`LoD2-Abfrage fehlgeschlagen (HTTP ${r.status}): ${txt.slice(0, 300)}`);
     const before = objs.length;
+    if (!txt.trim()) { console.log('  Leere Seite – fertig.'); break; }
     let doc = null; try { doc = JSON.parse(txt); } catch {}
     if (doc && doc.type === 'CityJSON') {
       readCityJSON(doc);
@@ -76,7 +77,7 @@ async function loadLod2() {
     } else if (doc) {
       throw new Error('Unerwartetes Format: ' + txt.slice(0, 400));
     } else {
-      const lines = txt.split('\n').filter(l => l.trim()); const header = JSON.parse(lines[0]);
+      const lines = txt.split('\n').filter(l => l.trim()); if (!lines.length) break; const header = JSON.parse(lines[0]);
       if (page === 0) console.log('  Format: CityJSON-Seq', header.version, '| CRS:', JSON.stringify(header.metadata?.referenceSystem || ''), '| Content-Type:', ct);
       for (const l of lines.slice(header.type === 'CityJSON' ? 1 : 0)) readCityJSON(JSON.parse(l), header);
     }
