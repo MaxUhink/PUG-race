@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { ITEMS } from '../shared/items.mjs';
 import { kidsAt, KID, PLACE_ICON } from '../shared/places.mjs';
 import { buildScenery } from './scenery.mjs';
+import { footOnRoad } from '../shared/world.mjs';
 import { makeVehicle, animateVehicle } from './models3d.mjs';
 
 export function webglOK() {
@@ -109,20 +110,32 @@ function facadeTex(kind) {
 const PLASTER = ['#f4efe6', '#efe6d2', '#e9e2d6', '#f2e6c9', '#ddd8d0', '#f6f2ea'].map(c => new THREE.Color(c));
 const BRICKC = ['#9c5a45', '#8f5444', '#a8735c', '#7f4a3c', '#bfa07a', '#a99886'].map(c => new THREE.Color(c));
 function buildLod2(world, grp) {
-  const D = world.map.b3d, s = 1 / (D.scale || 10), roof = new Bucket(), walls = { plaster: new Bucket(), brick: new Bucket(), plain: new Bucket() };
+  const D = world.map.b3d, s = 1 / (D.scale || 10), CH = 200, chunks = new Map();
+  const chunkOf = (x, y) => { const k = Math.floor(x / CH) + ':' + Math.floor(y / CH); if (!chunks.has(k)) chunks.set(k, { roof: new Bucket(), plaster: new Bucket(), brick: new Bucket(), plain: new Bucket() }); return chunks.get(k); };   // Kacheln: weit entfernte werden gar nicht gezeichnet
   const feet = [], grid = new Map(), G = 25, key = (i, j) => i + ':' + j;
   const schoolC = world.buildings.filter(b => b.main || b.school).map(b => ({ main: !!b.main, c: b.pts.reduce((a, p) => [a[0] + p[0] / b.pts.length, a[1] + p[1] / b.pts.length], [0, 0]) }));
   const inPoly = (x, y, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
   const N = new THREE.Vector3(), U = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+  // Fassaden je Straße (public/facades.json, von der AG gepflegt): nächstgelegene benannte Straße bestimmt Klinker-Anteil und Farben
+  const FAC = world.map.facades || {}, segG = new Map(), SG = 30;
+  for (const r of world.roads) if (r.name && FAC[r.name] && Object.keys(FAC[r.name]).length) for (let i = 0; i < r.pts.length - 1; i++) { const a = r.pts[i], q = r.pts[i + 1], k = Math.floor((a[0] + q[0]) / 2 / SG) + ':' + Math.floor((a[1] + q[1]) / 2 / SG); if (!segG.has(k)) segG.set(k, []); segG.get(k).push([a[0], a[1], q[0], q[1], r.name]); }
+  const streetOf = (x, y) => { let best = null, bd = 45; const gx = Math.floor(x / SG), gy = Math.floor(y / SG);
+    for (let i = gx - 2; i <= gx + 2; i++) for (let j = gy - 2; j <= gy + 2; j++) for (const sg of segG.get(i + ':' + j) || []) { const dx = sg[2] - sg[0], dy = sg[3] - sg[1], l2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((x - sg[0]) * dx + (y - sg[1]) * dy) / l2)), d = Math.hypot(x - sg[0] - u * dx, y - sg[1] - u * dy); if (d < bd) { bd = d; best = sg[4]; } }
+    return best ? FAC[best] : null; };
+  const cols = a => Array.isArray(a) && a.length ? a.map(c => new THREE.Color(c)) : null;
   for (const b of D.b) {
     const rings = (b.fp || []).map(r => { const o = []; for (let i = 0; i < r.length; i += 2) o.push([r[i] * s, r[i + 1] * s]); return o; }).filter(r => r.length > 2);
+    if (rings.length && rings.every(r => footOnRoad(world, r))) continue;        // steht auf der Fahrbahn: weglassen (wie bei der Kollision)
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, zmax = 0;
     for (const f of b.f) for (let i = 1; i < f.length; i += 3) { const x = f[i] * s, y = f[i + 1] * s; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); zmax = Math.max(zmax, f[i + 2] * s); }
     if (rings.length) { const fi = feet.push(rings) - 1; for (let i = Math.floor(x0 / G); i <= Math.floor(x1 / G); i++) for (let j = Math.floor(y0 / G); j <= Math.floor(y1 / G); j++) { const k = key(i, j); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(fi); } }
     const h = hash(Math.round(x0 * 7), Math.round(y0 * 7));
     const sc = schoolC.find(q => rings.some(r => inPoly(q.c[0], q.c[1], r)));
-    const kind = zmax < 3.6 ? 'plain' : sc ? 'plaster' : h < 0.7 ? 'plaster' : 'brick';
-    const wallC = sc ? new THREE.Color(sc.main ? '#f0a060' : '#f5cfa6') : kind === 'brick' ? BRICKC[Math.floor(hash(Math.round(y0), 3) * BRICKC.length)] : PLASTER[Math.floor(hash(Math.round(x0), 5) * PLASTER.length)];
+    const fac = streetOf((x0 + x1) / 2, (y0 + y1) / 2), brickShare = Number.isFinite(fac?.klinker) ? fac.klinker : 0.3;
+    const kind = zmax < 3.6 ? 'plain' : sc ? 'plaster' : h < 1 - brickShare ? 'plaster' : 'brick';
+    const PC = cols(fac?.putzfarben) || PLASTER, BC = cols(fac?.klinkerfarben) || BRICKC;
+    const wallC = sc ? new THREE.Color(sc.main ? '#f0a060' : '#f5cfa6') : kind === 'brick' ? BC[Math.floor(hash(Math.round(y0), 3) * BC.length)] : PC[Math.floor(hash(Math.round(x0), 5) * PC.length)];
+    const ck = chunkOf((x0 + x1) / 2, (y0 + y1) / 2), roof = ck.roof, walls = ck;
     const roofC = b.c ? new THREE.Color().setRGB(b.c[0] / 255, b.c[1] / 255, b.c[2] / 255, THREE.SRGBColorSpace) : ROOF[Math.floor(h * ROOF.length)];
     for (const f of b.f) {
       const isRoof = f[0] === 1, P = [];
@@ -141,8 +154,12 @@ function buildLod2(world, grp) {
       for (const [a, b2, c] of tris) { bk.tri(P[a], P[b2], P[c], wallC); for (const k of [a, b2, c]) bk.uv.push(flat2[k].x / 3.2, P[k][1] / 3.0); }
     }
   }
-  const rm = roof.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); rm.receiveShadow = true; grp.add(rm);
-  for (const k of ['plaster', 'brick', 'plain']) if (walls[k].p.length) grp.add(walls[k].mesh(new THREE.MeshLambertMaterial({ vertexColors: true, map: facadeTex(k), side: THREE.DoubleSide })));
+  const roofMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), wallMat = {};
+  for (const k of ['plaster', 'brick', 'plain']) wallMat[k] = new THREE.MeshLambertMaterial({ vertexColors: true, map: facadeTex(k), side: THREE.DoubleSide });
+  for (const ck of chunks.values()) {
+    if (ck.roof.p.length) { const rm = ck.roof.mesh(roofMat); rm.receiveShadow = true; grp.add(rm); }
+    for (const k of ['plaster', 'brick', 'plain']) if (ck[k].p.length) grp.add(ck[k].mesh(wallMat[k]));
+  }
   return {
     covers(pts) {          // OSM-Gebäude liegt in einem echten 3D-Gebäude -> nicht doppelt zeichnen
       const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
@@ -249,19 +266,23 @@ function buildStatic(world) {
   }
 
   // Bäume und Büsche (gleiche Verteilung wie im 2D-Spiel)
-  const trees = buildScenery(world).trees, tr = trees.filter(t => !t.bush), bu = trees.filter(t => t.bush);
+  const trees = buildScenery(world).trees, treeGrp = new THREE.Group(); grp.add(treeGrp);
   const crownGeo = new THREE.IcosahedronGeometry(1, 0), trunkGeo = new THREE.CylinderGeometry(0.22, 0.3, 1, 6);
-  const crowns = new THREE.InstancedMesh(crownGeo, new THREE.MeshLambertMaterial({ flatShading: true }), tr.length + bu.length);
-  const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: '#6d4c35' }), tr.length);
-  const M = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3(), TC = ['#4f8a3c', '#5b9a45', '#467d36', '#64a04c'].map(c => new THREE.Color(c));
-  tr.forEach((t, i) => {
-    const th = 1.6 + t.r * 0.5;
-    trunks.setMatrixAt(i, M.compose(pos.set(t.x, th / 2, t.y), q.identity(), sc.set(1, th, 1)));
-    q.setFromAxisAngle(up.set(0, 1, 0), t.s * 6); crowns.setMatrixAt(i, M.compose(pos.set(t.x, th + t.r * 0.7, t.y), q, sc.set(t.r, t.r * 0.95, t.r)));
-    crowns.setColorAt(i, TC[Math.floor(t.s * TC.length)]);
-  });
-  bu.forEach((t, j) => { const i = tr.length + j; crowns.setMatrixAt(i, M.compose(pos.set(t.x, t.r * 0.55, t.y), q.identity(), sc.set(t.r, t.r * 0.7, t.r))); crowns.setColorAt(i, new THREE.Color('#3f7230')); });
-  const treeGrp = new THREE.Group(); treeGrp.add(crowns, trunks); grp.add(treeGrp);
+  const crownMat = new THREE.MeshLambertMaterial({ flatShading: true }), trunkMat = new THREE.MeshLambertMaterial({ color: '#6d4c35' });
+  const M = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3(), TC = ['#4f8a3c', '#5b9a45', '#467d36', '#64a04c'].map(c => new THREE.Color(c)), BUSH = new THREE.Color('#3f7230');
+  const tchunks = new Map(); for (const t of trees) { const k = Math.floor(t.x / 200) + ':' + Math.floor(t.y / 200); if (!tchunks.has(k)) tchunks.set(k, []); tchunks.get(k).push(t); }
+  for (const list of tchunks.values()) {         // je 200-m-Kachel eigene Instanzen: weit entfernte Kacheln fallen aus dem Bild
+    const tr = list.filter(t => !t.bush), bu = list.filter(t => t.bush);
+    const crowns = new THREE.InstancedMesh(crownGeo, crownMat, list.length), trunks = tr.length ? new THREE.InstancedMesh(trunkGeo, trunkMat, tr.length) : null;
+    tr.forEach((t, i) => {
+      const th = 1.6 + t.r * 0.5;
+      trunks.setMatrixAt(i, M.compose(pos.set(t.x, th / 2, t.y), q.identity(), sc.set(1, th, 1)));
+      q.setFromAxisAngle(up.set(0, 1, 0), t.s * 6); crowns.setMatrixAt(i, M.compose(pos.set(t.x, th + t.r * 0.7, t.y), q, sc.set(t.r, t.r * 0.95, t.r)));
+      crowns.setColorAt(i, TC[Math.floor(t.s * TC.length)]);
+    });
+    bu.forEach((t, j) => { const i = tr.length + j; crowns.setMatrixAt(i, M.compose(pos.set(t.x, t.r * 0.55, t.y), q.identity(), sc.set(t.r, t.r * 0.7, t.r))); crowns.setColorAt(i, BUSH); });
+    crowns.computeBoundingSphere(); treeGrp.add(crowns); if (trunks) { trunks.computeBoundingSphere(); treeGrp.add(trunks); }
+  }
 
   const st = { grp, treeGrp, center: [cx, cz], size };
   STATIC.set(world.map, st);
@@ -518,7 +539,7 @@ export function createRenderer3D(canvas, world, course) {
         camera.lookAt(me.x + hx * 20, eye - 0.6, me.y + hz * 20);
         camera.fov += ((boost ? 84 : 75) - camera.fov) * (1 - Math.exp(-dt * 5));
       } else {
-        const dist = 7.5 + Math.min(sp / 31, 1) * 2.5, ht = 3.3 + Math.min(sp / 31, 1) * 0.6;
+        const ar = !!world.arena, dist = (ar ? 12 : 7.5) + Math.min(sp / 31, 1) * 2.5, ht = (ar ? 7.5 : 3.3) + Math.min(sp / 31, 1) * 0.6;   // Stadion: höher und weiter weg = mehr Überblick
         const tx = me.x - fx * dist, tz = me.y - fz * dist;
         if (!cam.posInit) { cam.pos.set(tx, ht, tz); cam.posInit = true; }
         const k = 1 - Math.exp(-dt * 10); cam.pos.x += (tx - cam.pos.x) * k; cam.pos.z += (tz - cam.pos.z) * k; cam.pos.y += (ht - cam.pos.y) * k;
@@ -527,12 +548,13 @@ export function createRenderer3D(canvas, world, course) {
           const hx = me.x - fx * 55, hz = me.y - fz * 55;
           cam.pos.set(hx + (tx - hx) * e, 38 + (ht - 38) * e, hz + (tz - hz) * e);
         }
-        camera.position.copy(cam.pos); camera.lookAt(me.x + fx * 6, 1.0, me.y + fz * 6);
+        camera.position.copy(cam.pos); camera.lookAt(me.x + fx * (world.arena ? 12 : 6), world.arena ? 0 : 1.0, me.y + fz * (world.arena ? 12 : 6));
         camera.fov += ((boost ? 80 : 70) - camera.fov) * (1 - Math.exp(-dt * 5));
       }
       cam.a = -Math.PI / 2 - cam.yaw;
       sun.position.set(me.x - 40, 80, me.y - 25); sun.target.position.set(me.x, 0, me.y);
     }
+    if (view?.ox) camera.setViewOffset(W, H, W * view.ox, 0, W, H); else if (camera.view?.enabled) camera.clearViewOffset();   // Tafel: Bild nach links, weg von der Rangliste
     camera.updateProjectionMatrix();
 
     // Nächster Checkpoint

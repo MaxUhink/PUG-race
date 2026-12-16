@@ -8,6 +8,13 @@ Technik: Three.js (`public/vendor/three.module.js`, r170), 3D-Darstellung in `pu
 
 **Echte Gebäude:** `public/buildings3d.json` enthält das 3D-Gebäudemodell LoD2 (echte Höhen und Dachformen) und Dachfarben aus dem Luftbild, beides von Geobasis NRW unter der Datenlizenz Deutschland – Zero – Version 2.0. Neu laden: GitHub → Actions → „3D-Gebäude laden“ → Run workflow (Skript `scripts/fetch-buildings.mjs`). Fassaden gibt es nicht als offene Daten: Putz, Klinker und Garagen werden als Typen gezeichnet (zufällig verteilt, Schulgebäude orange). Gebäude ohne LoD2-Daten werden wie bisher aus OpenStreetMap geschätzt. Gefahren und gestoßen wird weiter an den OSM-Grundrissen.
 
+**Weitere Funktionen:**
+- **Kollision an echten Grundrissen:** Gestoßen wird an den NRW-Grundrissen (Browser und Server gleich). Grundrisse, die überwiegend auf der (verbreiterten) Spielfahrbahn liegen, z. B. Carports, werden weder gezeichnet noch zum Hindernis.
+- **Fassaden je Straße:** `public/facades.json` listet alle Straßen. Je Straße optional `klinker` (Anteil 0–1), `putzfarben`, `klinkerfarben`. Leere Einträge = Zufall.
+- **Neigungssteuerung** (Handy/Tablet, Lobby → Steuerung „Neigen“): Gerät wie ein Lenkrad drehen; die Haltung beim Rennstart gilt als „geradeaus“. iPhone/iPad fragen einmal nach dem Bewegungssensor.
+- **Einfache 2D-Ansicht** (Lobby-Häkchen) für langsame Geräte; stürzt die 3D-Grafik ab, schaltet das Spiel automatisch auf 2D um.
+- **Leistung:** Häuser und Bäume in 200-m-Kacheln, weit entfernte werden nicht gezeichnet; Server liefert Dateien komprimiert und nur bei Änderung.
+
 Render: eigener Dienst `ustinov-rennen-3d` (Blueprint `render.yaml`), eigenes `HOST_PASSWORD` setzen.
 
 ---

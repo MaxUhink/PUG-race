@@ -37,7 +37,7 @@
   /* Steuerungsarten: was nicht zur gewählten Art gehört, wird ausgeblendet */
   .pu, .pd, .pl, .pr { display: none; }
   body.touch.c-pad .tl, body.touch.c-pad .tr, body.touch.c-pad .tg, body.touch.c-pad .tb,
-  body.touch.c-wheel .tl, body.touch.c-wheel .tr, body.touch.c-finger .tl, body.touch.c-finger .tr, body.touch.c-finger .tg, body.touch.c-finger .tb { display: none; }
+  body.touch.c-tilt .tl, body.touch.c-tilt .tr, body.touch.c-wheel .tl, body.touch.c-wheel .tr, body.touch.c-finger .tl, body.touch.c-finger .tr, body.touch.c-finger .tg, body.touch.c-finger .tb { display: none; }
   body.touch.c-pad .pu, body.touch.c-pad .pd, body.touch.c-pad .pl, body.touch.c-pad .pr { display: flex; }
   .pu, .pd, .pl, .pr { --s: min(17vw, 84px); width: var(--s); height: var(--s); font-size: 26px; border-radius: 14px; }
   .pd { right: calc(14px + var(--s) + 8px); bottom: 14px; } .pl { right: calc(14px + 2 * var(--s) + 16px); bottom: 14px; } .pr { right: 14px; bottom: 14px; }
@@ -148,6 +148,7 @@
     <h2>Steuerung</h2><select id="ctrl1" class="ctrlsel"></select>
     <label class="chk swapRow"><input type="checkbox" id="swap"> Seiten tauschen (Lenken rechts, Gas/Bremse/Item links)</label>
     <label class="chk"><input type="checkbox" id="rot1" checked> Karte dreht sich mit dem Fahrzeug</label>
+    <label class="chk"><input type="checkbox" id="g2d1"> Einfache 2D-Ansicht (für langsame Geräte)</label>
     <button id="joinBtn" class="btn" disabled>Verbinde …</button>
     <p id="joinErr" class="err"></p>
   </div>
@@ -164,6 +165,7 @@
     <h2>Steuerung</h2><select id="ctrl2" class="ctrlsel"></select>
     <label class="chk swapRow"><input type="checkbox" id="swap2"> Seiten tauschen (Lenken rechts, Gas/Bremse/Item links)</label>
     <label class="chk"><input type="checkbox" id="rot2" checked> Karte dreht sich mit dem Fahrzeug</label>
+    <label class="chk"><input type="checkbox" id="g2d2"> Einfache 2D-Ansicht (für langsame Geräte)</label>
     <h2>In der Lobby (<span id="cnt">0</span>)</h2><ul id="plist" class="plist"></ul>
     <p class="muted" style="margin-top:14px">PC: Pfeiltasten (↓ = Bremse, danach rückwärts) und Leertaste für das Item – oder Maus. ↺ oben rechts: zurück zum letzten Checkpoint.</p>
   </div>

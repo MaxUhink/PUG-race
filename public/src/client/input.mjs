@@ -26,7 +26,15 @@ export function createInput(onAction) {
   });
   addEventListener('keyup', e => { if (MAP[e.code]) { k[MAP[e.code]] = false; e.preventDefault(); } if (e.code === 'Space' && has('soccer')) onAction('shootUp'); });
   let wheelTouch = null, aimTouch = null;
+  const tilt = { g: null, n: null };
+  const tiltSteer = () => {
+    const g = tilt.g; if (!g || Math.hypot(g[0], g[1]) < 2) return 0;          // flach liegend: keine sinnvolle Richtung
+    if (!tilt.n) tilt.n = g.slice();
+    const n = tilt.n, d = Math.atan2(n[0] * g[1] - n[1] * g[0], n[0] * g[0] + n[1] * g[1]) * 180 / Math.PI;
+    return Math.abs(d) < 3 ? 0 : Math.max(-1, Math.min(1, (d - Math.sign(d) * 3) / 28));   // 3° Totzone, voll eingeschlagen bei ca. 30°
+  };
   const releaseAll = () => {
+    tilt.n = null;
     for (const x in k) k[x] = false; for (const x of ['up', 'down', 'left', 'right']) t[x] = false; t.wheel = 0;
     wheelTouch = null; aimTouch = null; aim.gas = aim.brake = false; if (!has('c-mouse')) aim.on = false;
     document.querySelectorAll('.tbtn.on').forEach(b => b.classList.remove('on'));
@@ -57,6 +65,8 @@ export function createInput(onAction) {
       const b = document.createElement('button'); b.className = 'tbtn ' + cls; b.textContent = label; b.dataset.k = key; b.setAttribute('aria-label', key);
       b.addEventListener('contextmenu', e => e.preventDefault()); document.body.appendChild(b);
     };
+    // Neigungssteuerung: Schwerkraft in der Bildschirmebene; Lenkwinkel = Drehung gegenüber der Haltung beim Start (wird bei jedem Rennstart neu gemerkt)
+    addEventListener('devicemotion', e => { const g = e.accelerationIncludingGravity; if (!g || g.x == null) return; tilt.g = tilt.g ? [tilt.g[0] * 0.75 + g.x * 0.25, tilt.g[1] * 0.75 + g.y * 0.25] : [g.x, g.y]; });
     mk('tl', '◀', 'left'); mk('tr', '▶', 'right'); mk('tg', 'GAS', 'up'); mk('tb', 'BREMSE / ZURÜCK', 'down');
     mk('pu', '▲', 'up'); mk('pd', '▼', 'down'); mk('pl', '◀', 'left'); mk('pr', '▶', 'right');        // Pfeilblock
 
@@ -105,7 +115,7 @@ export function createInput(onAction) {
   }
   const read = () => {
     const touchMode = has('touch');
-    const steer = (k.right || t.right ? 1 : 0) - (k.left || t.left ? 1 : 0) + (touchMode && has('c-wheel') ? t.wheel : 0);
+    const steer = (k.right || t.right ? 1 : 0) - (k.left || t.left ? 1 : 0) + (touchMode && has('c-wheel') ? t.wheel : 0) + (touchMode && has('c-tilt') ? tiltSteer() : 0);
     const useAim = aim.on && (has('c-mouse') || (touchMode && has('c-finger')));
     return { throttle: k.up || t.up ? 1 : 0, brake: k.down || t.down ? 1 : 0, steer: Math.max(-1, Math.min(1, steer)), handbrake: false,
       aim: useAim ? { x: aim.x, y: aim.y, mouse: has('c-mouse'), gas: aim.gas, brake: aim.brake } : null };
@@ -133,4 +143,9 @@ export function aimToInput(car, world, distPx, a, base) {
     out.brake = Math.max(0.6, amt); out.throttle = 0; out.steer = -Math.max(-1, Math.min(1, wrap(des - car.heading - Math.PI) * 2.2));
   } else { out.throttle = car.speed > 31 * amt + 2 ? 0 : amt; out.brake = 0; out.steer = Math.max(-1, Math.min(1, diff * 2.2)); }
   return out;
+}
+
+// iPhone/iPad: Bewegungssensor muss einmal erlaubt werden (nur nach einem Tipp möglich)
+export function askTiltPermission() {
+  try { if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') DeviceMotionEvent.requestPermission().catch(() => {}); } catch {}
 }

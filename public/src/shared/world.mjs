@@ -5,6 +5,12 @@ import { COURSE } from './config.mjs';
 
 export function roadHalfWidth(kind) { return (ROAD_WIDTH[kind] ?? DEFAULT_ROAD_WIDTH) / 2; }
 
+// Grundriss steht überwiegend auf der (breiten) Spiel-Fahrbahn, z. B. Carport oder Vordach: weder zeichnen noch anstoßen
+export function footOnRoad(world, pts) {
+  const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+  return world.onRoad(cx, cy) || pts.filter(p => world.onRoad(p[0], p[1])).length > pts.length / 2;
+}
+
 export function buildWorld(map) {
   const world = {
     map, synthetic: !!map.meta?.synthetic,
@@ -18,6 +24,18 @@ export function buildWorld(map) {
   let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
   const grow = pts => { for (const p of pts) { if (p[0] < minx) minx = p[0]; if (p[0] > maxx) maxx = p[0]; if (p[1] < miny) miny = p[1]; if (p[1] > maxy) maxy = p[1]; } };
 
+  // Echte Grundrisse (Geobasis NRW, buildings3d.json): ersetzen die OSM-Grundrisse als Kollisionsflächen, damit man
+  // dort abprallt, wo die 3D-Wand steht. OSM-Gebäude ohne passenden echten Grundriss bleiben Hindernis.
+  const feet = [], footGrid = new Grid(25);
+  if (map.b3d?.b?.length) {
+    const sc = 1 / (map.b3d.scale || 10);
+    for (const b of map.b3d.b) for (const r of b.fp || []) {
+      if (r.length < 6) continue; const pts = []; for (let i = 0; i < r.length; i += 2) pts.push([r[i] * sc, r[i + 1] * sc]);
+      if (pts.length > 3 && pts[0][0] === pts.at(-1)[0] && pts[0][1] === pts.at(-1)[1]) pts.pop();
+      const bb = bbox(pts), id = feet.length; feet.push({ pts, bb }); footGrid.insert(id, bb[0], bb[1], bb[2], bb[3]);
+    }
+  }
+  const covered = pts => { const [cx, cy] = [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length]; let hit = false; footGrid.query(cx, cy, cx, cy, id => { if (!hit && pointInPoly(cx, cy, feet[id].pts)) hit = true; }); return hit; };
   for (const w of map.ways) {
     grow(w.pts);
     if (w.type === 'highway') {
@@ -30,11 +48,15 @@ export function buildWorld(map) {
         segGrid.insert(id, Math.min(a[0], b[0]) - hw, Math.min(a[1], b[1]) - hw, Math.max(a[0], b[0]) + hw, Math.max(a[1], b[1]) + hw);
       }
     } else if (w.type === 'building') {
-      world.buildings.push(w); addObstacle({ pts: w.pts, kind: w.school ? 'school' : 'building' });
+      world.buildings.push(w); if (!feet.length || !covered(w.pts)) addObstacle({ pts: w.pts, kind: w.school ? 'school' : 'building' });
     } else if (w.type === 'school') world.schools.push(w);
     else if (w.type === 'pitch') world.pitches.push(w);
   }
   world.bounds = { minx, miny, maxx, maxy };
+  // echte Grundrisse als Hindernis; Teile, die in eine Fahrbahn ragen (z. B. Vordächer), auslassen
+  let skippedFeet = 0;
+  for (const f of feet) { if (footOnRoad(world, f.pts)) { skippedFeet++; continue; } addObstacle({ pts: f.pts, kind: 'building', lod2: true }); }
+  world.lod2 = { feet: feet.length, skipped: skippedFeet };
 
   // Hauptschule (Peter-Ustinov-Gesamtschule): Schulgelände-Fläche mit passendem Namen; dessen Gebäude = "main"
   const cen = pts => [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length];

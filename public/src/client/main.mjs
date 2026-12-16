@@ -3,12 +3,15 @@ import { buildCourse } from '../shared/course.mjs';
 import { courseConfig } from '../shared/config.mjs';
 import { LocalSession, NetSession, PracticeSession } from './session.mjs';
 import { buildArena } from '../shared/arena.mjs';
-import { createInput, aimToInput, isTouch } from './input.mjs';
+import { createInput, aimToInput, isTouch , askTiltPermission } from './input.mjs';
 import { createRenderer as create2D } from './render.mjs';
 import { createRenderer3D, webglOK } from './render3d.mjs';
 const USE3D = webglOK();
 // 3D für Strecken, Stadion und Übungsplatz. Ohne WebGL alles in 2D.
-const createRenderer = (_cv, world, c) => USE3D ? createRenderer3D($('game'), world, c) : create2D($('game2d'), world, c);
+let lost3d = false;
+const want3d = () => USE3D && !lost3d && localStorage.getItem('ur-2d') !== '1' && !/[?&]2d\b/.test(location.search);
+// je Strecke ein 3D- und ggf. ein 2D-Renderer (einmal vorbereitet)
+const createRenderer = (_cv, world, c) => want3d() ? (c._r3 ||= createRenderer3D($('game'), world, c)) : (c._r2 ||= create2D($('game2d'), world, c));
 import { createMinimap } from './minimap.mjs';
 import { loadMap } from './mapsource.mjs';
 import { createNet } from './net.mjs';
@@ -72,19 +75,24 @@ let bigT = null;
 function bigMsg(html, ms = 2600) { const e = $('bigmsg'); e.innerHTML = html; e.classList.remove('hidden'); clearTimeout(bigT); bigT = setTimeout(() => e.classList.add('hidden'), ms); }
 // ---- Steuerungsart (Lobby) ----
 const CTRL = {
-  touch: [['btn', 'Tasten: ◀ ▶ + Gas/Bremse'], ['pad', 'Pfeilblock wie Tastatur + großer Item-Knopf'], ['wheel', 'Lenkrad + Gas/Bremse'], ['finger', 'Finger: Fahrzeug fährt zum Finger']],
+  touch: [['btn', 'Tasten: ◀ ▶ + Gas/Bremse'], ['pad', 'Pfeilblock wie Tastatur + großer Item-Knopf'], ['wheel', 'Lenkrad + Gas/Bremse'], ['finger', 'Finger: Fahrzeug fährt zum Finger'], ['tilt', 'Neigen: Gerät wie ein Lenkrad drehen + Gas/Bremse']],
   pc: [['keys', 'Pfeiltasten (Leertaste = Item)'], ['mouse', 'Maus: fährt zum Zeiger · links Gas · rechts Bremse · Mausrad-Klick Item']]
 };
 function setupControls() {
   const kind = isTouch() ? 'touch' : 'pc', list = CTRL[kind], key = 'ur-ctrl-' + kind;
   let cur = localStorage.getItem(key); if (!list.some(([v]) => v === cur)) cur = list[0][0];
   const apply = v => { for (const [x] of [...CTRL.touch, ...CTRL.pc]) document.body.classList.remove('c-' + x); document.body.classList.add('c-' + v); cur = v; localStorage.setItem(key, v); for (const id of ['ctrl1', 'ctrl2']) $(id).value = v; };
-  for (const id of ['ctrl1', 'ctrl2']) { $(id).innerHTML = list.map(([v, l]) => `<option value="${v}">${l}</option>`).join(''); $(id).onchange = e => apply(e.target.value); }
+  for (const id of ['ctrl1', 'ctrl2']) { $(id).innerHTML = list.map(([v, l]) => `<option value="${v}">${l}</option>`).join(''); $(id).onchange = e => { if (e.target.value === 'tilt') askTiltPermission(); apply(e.target.value); }; }
   apply(cur);
   for (const el of document.querySelectorAll('.swapRow')) el.classList.toggle('hidden', kind !== 'touch');
   $('help').innerHTML = kind === 'touch' ? '' : '↑ Gas · ↓ Bremse/Rückwärts · ← → Lenken · Leertaste Item · ↺-Knopf oben rechts: zurück zum Checkpoint';
 }
 function toggleSound() { const m = audio.toggle(); $('snd').textContent = m ? '🔇' : '🔊'; }
+$('game').addEventListener('webglcontextlost', e => {       // Gerät hat die 3D-Grafik beendet (z. B. Speicher knapp): auf 2D weiter
+  e.preventDefault(); if (lost3d) return; lost3d = true;
+  const c = state.course; if (state.session && c) { state.renderer = createRenderer(null, c.world, c); state.renderer.reset?.(); $('game').classList.add('hidden'); $('game2d').classList.remove('hidden'); $('camBtn').classList.add('hidden'); }
+  try { bigMsg?.('3D-Grafik wurde vom Gerät beendet – es geht in 2D weiter'); } catch {}
+});
 $('camBtn').onclick = e => { const r = state.renderer; if (!r?.setCamMode) return; const m = r.camMode() === 'cockpit' ? 'chase' : 'cockpit'; r.setCamMode(m); e.currentTarget.textContent = m === 'cockpit' ? '🎥' : '👀'; e.currentTarget.blur(); };
 $('snd').textContent = audio.muted ? '🔇' : '🔊'; $('snd').onclick = e => { toggleSound(); e.currentTarget.blur(); };   // blur: sonst löst die Leertaste den Knopf aus
 const snd = { cd: null, ph: null, lap: 0, fin: false };
@@ -191,12 +199,12 @@ function warm(st) {
   const idle = window.requestIdleCallback || (f => setTimeout(f, 400));
   idle(() => { if (warmKey !== key) return; try {
     const c = key[0] === 'r' ? courseById(st.course, st.obstacles || 'mittel') : arenaById(st.mode);
-    idle(() => { if (warmKey !== key || state.session) return; c._renderer ||= createRenderer($('game'), c.world, c); c._mini ||= createMinimap($('mini'), c, c.world); });
+    idle(() => { if (warmKey !== key || state.session) return; createRenderer($('game'), c.world, c); c._mini ||= createMinimap($('mini'), c, c.world); });
   } catch (e) { console.warn('Vorbereitung fehlgeschlagen', e); } }, { timeout: 3000 });
 }
 function setupGame(course) {
   state.course = course; state.world = course.world;
-  state.renderer = course._renderer ||= createRenderer($('game'), state.world, course);     // einmal pro Strecke vorbereitet (Bäume, Dächer, Kacheln)
+  state.renderer = createRenderer($('game'), state.world, course);     // einmal pro Strecke vorbereitet (Bäume, Dächer, Kacheln)
   state.drawMini = course._mini ||= createMinimap($('mini'), course, state.world);
   state.renderer.reset?.();
   $('game').classList.toggle('hidden', !state.renderer.is3d); $('game2d').classList.toggle('hidden', !!state.renderer.is3d);
@@ -312,6 +320,8 @@ function startOnline() {
     for (const id of ids) { $(id).checked = cur; $(id).onchange = e => { localStorage.setItem(key, e.target.checked ? '1' : '0'); for (const j of ids) $(j).checked = e.target.checked; apply(e.target.checked); }; }
   };
   opt(['rot1', 'rot2'], 'ur-rot', 'norot', true);
+  for (const id of ['g2d1', 'g2d2']) { $(id).checked = localStorage.getItem('ur-2d') === '1'; if (!USE3D) { $(id).checked = true; $(id).disabled = true; }
+    $(id).onchange = e => { localStorage.setItem('ur-2d', e.target.checked ? '1' : '0'); for (const j of ['g2d1', 'g2d2']) $(j).checked = e.target.checked; warmKey = null; if (lobbyMsg) warm(lobbyMsg.settings); }; }
   for (const id of ['swap', 'swap2']) { $(id).checked = swapOn; $(id).onchange = e => { swapOn = e.target.checked; localStorage.setItem('ur-swap', swapOn ? '1' : '0'); $('swap').checked = $('swap2').checked = swapOn; document.body.classList.toggle('swap', swapOn); }; }
   const drawLobby = () => {
     if (!lobbyMsg) return;
@@ -372,6 +382,7 @@ function startOnline() {
     }
   });
   const sendJoin = () => net.send({ t: 'join', name: $('nameIn').value.trim() || 'Fahrer', color: myColor, kind: myKind, token, say: $('sayIn').value.trim() });
+  $('joinBtn').addEventListener('click', () => { if (document.body.classList.contains('c-tilt')) askTiltPermission(); });
   $('joinBtn').onclick = () => { const n = $('nameIn').value.trim(); if (!n) { $('joinErr').textContent = 'Bitte einen Namen eingeben.'; return; } localStorage.setItem('ur-name', n); $('joinErr').textContent = ''; sendJoin(); };
   $('nameIn').onkeydown = e => { if (e.key === 'Enter') $('joinBtn').click(); };
   $('nameIn2').onchange = () => { const n = $('nameIn2').value.trim(); if (n) { localStorage.setItem('ur-name', n); net.send({ t: 'profile', name: n }); } };

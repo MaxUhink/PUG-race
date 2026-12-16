@@ -6,6 +6,7 @@ const KEY = 'ustinov-map-v1';
 export async function loadMap(setStatus) {
   const r = await loadMapRaw(setStatus);
   try { const pr = await fetch('places.json', { cache: 'no-cache' }); if (pr.ok) r.map.places = await pr.json(); } catch (e) { console.warn('places.json nicht lesbar', e); }
+  try { const fr = await fetch('facades.json', { cache: 'no-cache' }); if (fr.ok) r.map.facades = await fr.json(); } catch {}
   try { const br = await fetch('buildings3d.json', { cache: 'no-cache' }); if (br.ok) r.map.b3d = await br.json(); } catch (e) { console.warn('buildings3d.json nicht lesbar (3D-Häuser werden geschätzt)', e); }
   return r;
 }
