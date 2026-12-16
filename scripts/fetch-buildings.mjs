@@ -83,6 +83,7 @@ async function fetchPage(offset, limit) {
   for (let attempt = 1; attempt <= 2; attempt++) {
     const r = await get(url, 'application/city+json, application/city+json-seq;q=0.9, application/json;q=0.5');
     const txt = await r.text().catch(() => '');
+    if (r.status === 400 && offset > 0) { console.log(`  HTTP 400 ab Position ${offset} – Ende der Daten`); return 0; }
     if (!r.ok) throw new Error(`LoD2-Abfrage fehlgeschlagen (HTTP ${r.status}): ${txt.slice(0, 300)}`);
     if (!txt.trim()) return 0;
     const n = readAny(txt); if (n !== null) return n;
