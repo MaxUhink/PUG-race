@@ -268,9 +268,90 @@ function buildStatic(world) {
   return st;
 }
 
+// ---- Stadion / Übungsplatz (statisch, je Art einmal) ----
+const ARENA_ST = new Map();
+function bannerTex() {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 64; const g = cv.getContext('2d');
+  const C = ['#e94e1b', '#2a9fd6', '#f4b400', '#8bb83a', '#b4318e', '#0097a7'];
+  for (let i = 0; i < 2; i++) { g.fillStyle = C[i * 3 % 6]; g.fillRect(i * 256, 0, 256, 64); g.fillStyle = '#fff'; g.font = 'bold 34px system-ui, Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(i ? 'PETER-USTINOV' : 'PUG MONHEIM', i * 256 + 128, 34); }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function buildArenaStatic(world) {
+  const A = world.arena; if (ARENA_ST.has(A.kind)) return ARENA_ST.get(A.kind);
+  const grp = new THREE.Group(), hl = A.L / 2, hw = A.W / 2, PX = 8;
+  // Umgebung: Rasen
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(A.L + 400, A.W + 400), new THREE.MeshLambertMaterial({ color: '#86b86f' })); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.02; grp.add(ground);
+  // Spielfläche als gemalte Textur (Streifen, Linien, Logo)
+  const fw = A.L + (A.goalD || 0) * 2 + 8, fh = A.W + 8, cv = document.createElement('canvas'); cv.width = Math.min(2048, fw * PX); cv.height = Math.round(cv.width * fh / fw); const g = cv.getContext('2d'), k = cv.width / fw;
+  g.setTransform(k, 0, 0, k, cv.width / 2, cv.height / 2);
+  if (A.kind === 'soccer') {
+    g.fillStyle = '#5aa04a'; g.fillRect(-fw / 2, -fh / 2, fw, fh);
+    for (let i = 0; i < A.L / 10; i++) { g.fillStyle = i % 2 ? '#5aa04a' : '#66b055'; g.fillRect(-hl + i * 10, -hw, 10, A.W); }
+    g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = 0.45; const s = A.W / 68;
+    g.strokeRect(-hl, -hw, A.L, A.W); g.beginPath(); g.moveTo(0, -hw); g.lineTo(0, hw); g.stroke();
+    g.beginPath(); g.arc(0, 0, 9.15 * s, 0, Math.PI * 2); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.arc(0, 0, 0.6, 0, 7); g.fill();
+    for (const sg of [-1, 1]) { g.strokeRect(sg < 0 ? -hl : hl - 16.5 * s, -20 * s, 16.5 * s, 40 * s); g.strokeRect(sg < 0 ? -hl : hl - 5.5 * s, -9.2 * s, 5.5 * s, 18.4 * s); g.beginPath(); g.arc(sg * (hl - 11 * s), 0, 0.6, 0, 7); g.fill(); }
+    for (const sg of [-1, 1]) { g.fillStyle = sg < 0 ? 'rgba(229,57,53,.45)' : 'rgba(30,136,229,.45)'; g.fillRect(sg < 0 ? -hl - A.goalD : hl, -A.goalW / 2, A.goalD, A.goalW); }
+  } else {
+    g.fillStyle = '#6d7178'; g.fillRect(-fw / 2, -fh / 2, fw, fh);
+    g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 0.3; g.setLineDash([2, 2]); for (let x = -hl + 15; x < hl; x += 15) { g.beginPath(); g.moveTo(x, -hw); g.lineTo(x, hw); g.stroke(); } g.setLineDash([]);
+    g.font = 'bold 9px system-ui, Arial'; g.textAlign = 'center'; g.fillStyle = 'rgba(255,255,255,.25)'; g.fillText('ÜBUNGSPLATZ', 0, 40);
+  }
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const field = new THREE.Mesh(new THREE.PlaneGeometry(fw, fh), new THREE.MeshLambertMaterial({ map: tex })); field.rotation.x = -Math.PI / 2; field.position.y = 0.02; grp.add(field);
+  const img = new Image(); img.src = 'assets/pug-ring.png';
+  const lm = new THREE.MeshBasicMaterial({ transparent: true, opacity: A.kind === 'soccer' ? 0.55 : 0.35, depthWrite: false }); const ls = A.kind === 'soccer' ? 16 * A.W / 68 : 20;
+  const logo = new THREE.Mesh(new THREE.PlaneGeometry(ls, ls), lm); logo.rotation.x = -Math.PI / 2; logo.position.y = 0.05; logo.visible = false; grp.add(logo);
+  img.onload = () => { const t = new THREE.Texture(img); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; lm.map = t; lm.needsUpdate = true; logo.visible = true; };
+  // Banden mit Werbeband
+  const bt = bannerTex(), wallMat = new THREE.MeshLambertMaterial({ color: '#3b4048' });
+  for (const o of world.obstacles) {
+    const xs = o.pts.map(p => p[0]), ys = o.pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    if (o.kind === 'wall') {
+      const len = Math.max(x1 - x0, y1 - y0), tb = bt.clone(); tb.repeat.set(len / 16, 1); tb.needsUpdate = true;
+      const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 1.2, y1 - y0), [wallMat, wallMat, wallMat, wallMat, new THREE.MeshLambertMaterial({ map: tb }), new THREE.MeshLambertMaterial({ map: tb })]);
+      if (y1 - y0 > x1 - x0) { const tb2 = bt.clone(); tb2.repeat.set(len / 16, 1); tb2.needsUpdate = true; m.material = [new THREE.MeshLambertMaterial({ map: tb2 }), new THREE.MeshLambertMaterial({ map: tb2 }), wallMat, wallMat, wallMat, wallMat]; }
+      m.position.set((x0 + x1) / 2, 0.6, (y0 + y1) / 2); grp.add(m);
+    } else if (o.kind === 'cone') {
+      const c = new THREE.Mesh(new THREE.ConeGeometry(0.7, 1.6, 12), new THREE.MeshLambertMaterial({ color: '#ff7a1a' })); c.position.set((x0 + x1) / 2, 0.8, (y0 + y1) / 2); grp.add(c);
+      const st = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 0.25, 12), new THREE.MeshLambertMaterial({ color: '#fff' })); st.position.set(c.position.x, 0.95, c.position.z); grp.add(st);
+    }
+  }
+  if (A.kind === 'soccer') {
+    // Tore: Pfosten, Latte, Netz
+    const post = new THREE.MeshLambertMaterial({ color: '#ffffff' }), GH = 4.5, g2 = A.goalW / 2;
+    const netTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const q = c.getContext('2d'); q.strokeStyle = 'rgba(255,255,255,.9)'; q.lineWidth = 3; for (let i = 0; i <= 64; i += 16) { q.beginPath(); q.moveTo(i, 0); q.lineTo(i, 64); q.moveTo(0, i); q.lineTo(64, i); q.stroke(); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })();
+    for (const sg of [-1, 1]) {
+      const x = sg * hl, bx = x + sg * A.goalD, gg = new THREE.Group();
+      for (const z of [-g2, g2]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, GH, 10), post); p.position.set(x, GH / 2, z); gg.add(p); }
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, A.goalW), post); bar.position.set(x, GH, 0); gg.add(bar);
+      const nm = (w, h) => { const t = netTex.clone(); t.repeat.set(w / 1.2, h / 1.2); t.needsUpdate = true; return new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.DoubleSide, depthWrite: false }); };
+      const back = new THREE.Mesh(new THREE.PlaneGeometry(A.goalW, GH), nm(A.goalW, GH)); back.position.set(bx, GH / 2, 0); back.rotation.y = Math.PI / 2; gg.add(back);
+      const top = new THREE.Mesh(new THREE.PlaneGeometry(A.goalD, A.goalW), nm(A.goalD, A.goalW)); top.position.set((x + bx) / 2, GH, 0); top.rotation.x = -Math.PI / 2; gg.add(top);
+      for (const z of [-g2, g2]) { const sd = new THREE.Mesh(new THREE.PlaneGeometry(A.goalD, GH), nm(A.goalD, GH)); sd.position.set((x + bx) / 2, GH / 2, z); gg.add(sd); }
+      grp.add(gg);
+    }
+    // Tribünen an den Längsseiten mit bunten Zuschauer-Punkten
+    const crowd = (() => { const c = document.createElement('canvas'); c.width = 512; c.height = 64; const q = c.getContext('2d'); q.fillStyle = '#5b6470'; q.fillRect(0, 0, 512, 64); const C = ['#e53935', '#1e88e5', '#fdd835', '#43a047', '#fff', '#8e24aa', '#fb8c00']; for (let i = 0; i < 700; i++) { q.fillStyle = C[i % C.length]; q.fillRect(Math.random() * 512, Math.random() * 64, 4, 5); } const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t; })();
+    for (const sg of [-1, 1]) for (let row = 0; row < 6; row++) {
+      const t = crowd.clone(); t.repeat.set(A.L / 30, 1); t.offset.x = row * 0.37; t.needsUpdate = true;
+      const m = new THREE.Mesh(new THREE.BoxGeometry(A.L + 20, 1.1, 3.2), [new THREE.MeshLambertMaterial({ color: '#4a525d' }), new THREE.MeshLambertMaterial({ color: '#4a525d' }), new THREE.MeshLambertMaterial({ color: '#6b7480' }), new THREE.MeshLambertMaterial({ color: '#4a525d' }), new THREE.MeshLambertMaterial({ map: t }), new THREE.MeshLambertMaterial({ map: t })]);
+      m.position.set(0, 0.55 + row * 1.1, sg * (hw + 6 + row * 3.2)); grp.add(m);
+    }
+    // Flutlichtmasten
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.6, 28, 8), new THREE.MeshLambertMaterial({ color: '#9aa3ad' })); mast.position.set(sx * (hl + 14), 14, sz * (hw + 14)); grp.add(mast);
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(5, 3, 1), new THREE.MeshLambertMaterial({ color: '#eeeeee', emissive: '#777766' })); lamp.position.set(sx * (hl + 14), 28, sz * (hw + 14)); lamp.lookAt(0, 0, 0); grp.add(lamp);
+    }
+  }
+  const st = { grp, treeGrp: new THREE.Group(), center: [0, 0], size: A.L };
+  ARENA_ST.set(A.kind, st);
+  return st;
+}
+
 // ---- Renderer für eine Strecke ----
 export function createRenderer3D(canvas, world, course) {
-  const gl = getGL(canvas), st = buildStatic(world);
+  const gl = getGL(canvas), st = world.arena ? buildArenaStatic(world) : buildStatic(world);
   const scene = new THREE.Scene(); scene.background = new THREE.Color(SKY); scene.fog = new THREE.Fog(SKY, 140, 260);
   scene.add(new THREE.HemisphereLight('#e4f1ff', '#9a8f80', 1.35));
   const sun = new THREE.DirectionalLight('#fff6e8', 1.6); sun.position.set(-40, 80, -25); scene.add(sun, sun.target);
@@ -279,8 +360,7 @@ export function createRenderer3D(canvas, world, course) {
 
   // Strecke: Fahrlinie mit Pfeilen, Start/Ziel, Zebrastreifen
   const route = new Bucket(), chev = new Bucket(), zebra = new Bucket();
-  const rpts = course.route.segs.map(s => [s.ax, s.ay]); rpts.push(rpts[0]);
-  ribbon(route, rpts, 0.45, 0.12, true);
+  const rpts = course.route.segs.map(s => [s.ax, s.ay]); if (rpts.length) { rpts.push(rpts[0]); ribbon(route, rpts, 0.45, 0.12, true); }
   for (let s = 6; s < course.route.length; s += 9) {
     const p = course.route.pointAt(s), nx = -p.ty, nz = p.tx;
     const tip = [p.x + p.tx * 0.4, 0.14, p.y + p.ty * 0.4], l = [p.x - p.tx * 0.3 + nx * 0.4, 0.14, p.y - p.ty * 0.3 + nz * 0.4], r = [p.x - p.tx * 0.3 - nx * 0.4, 0.14, p.y - p.ty * 0.3 - nz * 0.4];
@@ -357,6 +437,12 @@ export function createRenderer3D(canvas, world, course) {
   const rocketPool = [], rocketGeo = new THREE.ConeGeometry(0.35, 1.6, 8); rocketGeo.rotateZ(-Math.PI / 2);
   const rocketMat = new THREE.MeshLambertMaterial({ color: '#e0e0e0', emissive: '#ff6a00', emissiveIntensity: 0.4 });
   const cars = new Map();
+  // Fußbälle: Kugel mit Fünfeck-Muster, rollt sichtbar
+  const ballTex = (() => { const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128; const g = cv.getContext('2d'); g.fillStyle = '#fafafa'; g.fillRect(0, 0, 256, 128);
+    g.fillStyle = '#1b1b1b'; for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) { const x = i * 44 + (j % 2) * 22 + 10, y = 18 + j * 44; g.beginPath(); for (let k = 0; k < 5; k++) { const a = k * 1.2566 - 1.57; g.lineTo(x + Math.cos(a) * 11, y + Math.sin(a) * 11); } g.fill(); }
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+  const ballGeo = new THREE.SphereGeometry(1.3, 20, 14), ballMat = new THREE.MeshLambertMaterial({ map: ballTex }), ballShadow = new THREE.CircleGeometry(1.3, 16), shadowMat = new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.3, depthWrite: false });
+  const ballMeshes = new Map();
   const shieldMat = new THREE.MeshBasicMaterial({ color: '#ffc107', transparent: true, opacity: 0.25, depthWrite: false });
   const shieldGeo = new THREE.SphereGeometry(2.6, 16, 10);
   const flameGeo = new THREE.ConeGeometry(0.45, 1.8, 10); flameGeo.rotateZ(Math.PI / 2);
@@ -409,7 +495,9 @@ export function createRenderer3D(canvas, world, course) {
 
     // Kamera
     let cockpit = false;
-    if (view && view.bb) {           // Tafel: Kamera kreist langsam schräg über der ganzen Strecke
+    if (view && world.arena) {       // Stadion/Übungsplatz: fest von der Seite, leicht schräg (Fernsehblick)
+      const A = world.arena; camera.fov = 45; camera.position.set(0, A.W * 0.95, A.W * 1.05); camera.lookAt(0, 0, 4); cam.a = 0;
+    } else if (view && view.bb) {           // Tafel: Kamera kreist langsam schräg über der ganzen Strecke
       const [x0, y0, x1, y1] = view.bb, cx = (x0 + x1) / 2, cz = (y0 + y1) / 2, ext = Math.max(x1 - x0, y1 - y0) * 0.5;
       const a = t * 0.04, hgt = ext * 1.5, off = ext * 0.75;
       camera.fov = 50; camera.position.set(cx + Math.cos(a) * off, hgt, cz + Math.sin(a) * off); camera.lookAt(cx, 0, cz);
@@ -485,6 +573,17 @@ export function createRenderer3D(canvas, world, course) {
       rs.forEach(r => puff(r[0] - Math.cos(r[2]) * 1.2, r[1] - Math.sin(r[2]) * 1.2));
       rs.forEach((r, i) => { let m = rocketPool[i]; if (!m) { m = rocketPool[i] = new THREE.Mesh(rocketGeo, rocketMat); scene.add(m); } m.visible = true; m.position.set(r[0], 1.0, r[1]); m.rotation.y = -r[2]; });
       for (let i = rs.length; i < rocketPool.length; i++) rocketPool[i].visible = false; }
+    // Bälle
+    { const ids = new Set();
+      for (const b of session.balls || []) {
+        ids.add(b.id); let o = ballMeshes.get(b.id);
+        if (!o) { const m = new THREE.Mesh(ballGeo, ballMat), sh = new THREE.Mesh(ballShadow, shadowMat), mk = textSprite('▼', { size: 64, color: '#ffeb3b', bg: null, h: 1.6 }); sh.rotation.x = -Math.PI / 2; m.castShadow = true; scene.add(m, sh, mk); o = { m, sh, mk, x: b.x, y: b.y }; ballMeshes.set(b.id, o); }
+        const q = session.ballPos(b), dx = q.x - o.x, dz = q.y - o.y, d = Math.hypot(dx, dz);
+        if (d > 0.001 && d < 8) { const ax = new THREE.Vector3(dz, 0, -dx).normalize(); o.m.rotateOnWorldAxis(ax, d / 1.3); }
+        o.x = q.x; o.y = q.y; o.m.position.set(q.x, 1.3, q.y); o.sh.position.set(q.x + 0.3, 0.05, q.y + 0.3);
+        { const d = camera.position.distanceTo(o.m.position), k = Math.max(1, d / 25); o.mk.visible = !view && !b.carrier; o.mk.scale.set(1.6 * k * o.mk.userData.w / 1.1, 1.6 * k, 1); o.mk.position.set(q.x, 3.4 + k * 0.8 + Math.sin(t * 5) * 0.3, q.y); }   // Ball-Markierung, von weitem sichtbar
+      }
+      for (const [id, o] of ballMeshes) if (!ids.has(id)) { scene.remove(o.m, o.sh, o.mk); ballMeshes.delete(id); } }
     // Fahrzeuge
     const seen = new Set();
     for (const c of race.cars.values()) {

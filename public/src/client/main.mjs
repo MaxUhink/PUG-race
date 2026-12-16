@@ -7,8 +7,8 @@ import { createInput, aimToInput, isTouch } from './input.mjs';
 import { createRenderer as create2D } from './render.mjs';
 import { createRenderer3D, webglOK } from './render3d.mjs';
 const USE3D = webglOK();
-// 3D für Rennstrecken; Stadion und Übungsplatz (noch) in 2D. Ohne WebGL alles in 2D.
-const createRenderer = (_cv, world, c) => USE3D && !c.arena ? createRenderer3D($('game'), world, c) : create2D($('game2d'), world, c);
+// 3D für Strecken, Stadion und Übungsplatz. Ohne WebGL alles in 2D.
+const createRenderer = (_cv, world, c) => USE3D ? createRenderer3D($('game'), world, c) : create2D($('game2d'), world, c);
 import { createMinimap } from './minimap.mjs';
 import { loadMap } from './mapsource.mjs';
 import { createNet } from './net.mjs';

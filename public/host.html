@@ -168,7 +168,7 @@ function getTv() {
   const st = lobby?.settings, id = st && tvKey(st), course = built.get(id);
   if (!course) return null;
   if (!tv || tv.id !== id) {
-    const r3 = USE3D && !course.arena, r = r3 ? createRenderer3D($('tvmap3d'), course.world, course) : createRenderer($('tvmap'), course.world, course);   // Rennen: 3D-Tafel, Stadion/Übungsplatz: 2D
+    const r3 = USE3D, r = r3 ? createRenderer3D($('tvmap3d'), course.world, course) : createRenderer($('tvmap'), course.world, course);   // 3D-Tafel (ohne WebGL: 2D)
     $('tvmap3d').classList.toggle('hidden', !r3); $('tvmap').classList.toggle('hidden', r3);
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (const sg of course.route.segs) for (const [x, y] of [[sg.ax, sg.ay], [sg.bx, sg.by]]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
