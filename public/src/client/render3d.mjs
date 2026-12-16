@@ -396,15 +396,8 @@ export function createRenderer3D(canvas, world, course) {
 
   // Kurven: große, aufrechte Pfeile über der Fahrbahn kurz vor jeder Kurve (zeigen in die neue Richtung)
   const curveArrows = [];
-  if (course.route.length > 0) {
-    const L = course.route.length, hAt = s2 => { const p = course.route.pointAt(((s2 % L) + L) % L); return Math.atan2(p.ty, p.tx); };
-    const turns = []; let best = null;
-    for (let s2 = 0; s2 < L; s2 += 2) {
-      const d = Math.atan2(Math.sin(hAt(s2 + 8) - hAt(s2 - 8)), Math.cos(hAt(s2 + 8) - hAt(s2 - 8)));
-      if (Math.abs(d) > 0.5) { if (!best || Math.abs(d) > Math.abs(best.d)) best = { s: s2, d }; }
-      else if (best) { turns.push(best); best = null; }
-    }
-    if (best) turns.push(best);
+  {
+    const L = course.route.length, turns = course.curves || [];
     const tex = right => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d');
       if (!right) { g.translate(128, 0); g.scale(-1, 1); }
       g.lineJoin = 'round'; g.lineCap = 'round';
@@ -412,13 +405,44 @@ export function createRenderer3D(canvas, world, course) {
       g.strokeStyle = '#1b1b1b'; g.lineWidth = 30; path(); g.stroke(); g.strokeStyle = '#ffd54f'; g.lineWidth = 20; path(); g.stroke();
       g.fillStyle = '#ffd54f'; g.strokeStyle = '#1b1b1b'; g.lineWidth = 5; g.beginPath(); g.moveTo(80, 14); g.lineTo(120, 40); g.lineTo(80, 66); g.closePath(); g.fill(); g.stroke();
       const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; };
-    const TX = { r: tex(true), l: tex(false) }, geo = new THREE.PlaneGeometry(3.4, 3.4);
-    for (const tn of turns) {
-      const p = course.route.pointAt(((tn.s - 12) % L + L) % L);
-      if (curveArrows.some(a => Math.hypot(a.x - p.x, a.y - p.y) < 20)) continue;
-      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: TX[tn.d > 0 ? 'r' : 'l'], transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+    const signTex = right => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d');      // Vorwarnschild: weiß mit rotem Rand, schwarzer Bogenpfeil
+      g.fillStyle = '#fff'; g.strokeStyle = '#d32f2f'; g.lineWidth = 12; g.beginPath(); g.roundRect(6, 6, 116, 116, 14); g.fill(); g.stroke();
+      if (!right) { g.translate(128, 0); g.scale(-1, 1); }
+      g.strokeStyle = '#111'; g.lineWidth = 14; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); g.moveTo(46, 104); g.lineTo(46, 66); g.quadraticCurveTo(46, 44, 68, 44); g.lineTo(78, 44); g.stroke();
+      g.fillStyle = '#111'; g.beginPath(); g.moveTo(76, 24); g.lineTo(104, 44); g.lineTo(76, 64); g.closePath(); g.fill();
+      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+    const chevTex = right => { const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64; const g = cv.getContext('2d');    // Richtungstafel: rot-weiße Winkel
+      g.fillStyle = '#d32f2f'; g.fillRect(0, 0, 256, 64); if (!right) { g.translate(256, 0); g.scale(-1, 1); }
+      g.fillStyle = '#fff'; for (let i = 0; i < 3; i++) { const x = 40 + i * 70; g.beginPath(); g.moveTo(x, 6); g.lineTo(x + 34, 32); g.lineTo(x, 58); g.lineTo(x + 16, 58); g.lineTo(x + 50, 32); g.lineTo(x + 16, 6); g.closePath(); g.fill(); }
+      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+    const TX = { r: tex(true), l: tex(false) }, SG = { r: signTex(true), l: signTex(false) }, CV = { r: chevTex(true), l: chevTex(false) }, geo = new THREE.PlaneGeometry(3.4, 3.4);
+    const poleGeo = new THREE.CylinderGeometry(0.09, 0.09, 1, 6), poleMat = new THREE.MeshLambertMaterial({ color: '#9aa3ad' }), backMat = new THREE.MeshLambertMaterial({ color: '#8a9097' });
+    const board = (w, h, map) => { const g2 = new THREE.Group(); const f = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map })); f.position.z = 0.03; const b = new THREE.Mesh(new THREE.PlaneGeometry(w, h), backMat); b.rotation.y = Math.PI; g2.add(f, b); return g2; };
+    const pole = (g2, x, h) => { const m = new THREE.Mesh(poleGeo, poleMat); m.scale.y = h; m.position.set(x, h / 2, 0); g2.add(m); };
+    for (const c of turns) {
+      const k = c.right ? 'r' : 'l';
+      // schwebender Pfeil kurz vor der Kurve
+      const p = course.route.pointAt(((c.s - 14) % L + L) % L);
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: TX[k], transparent: true, side: THREE.DoubleSide, depthWrite: false }));
       m.position.set(p.x, 5.2, p.y); m.rotation.y = Math.atan2(-p.tx, -p.ty); m.renderOrder = 4; scene.add(m);
       curveArrows.push({ m, x: p.x, y: p.y });
+      // Vorwarnschild 45 m vorher am rechten Fahrbahnrand (hoch, früh sichtbar)
+      const a = c.adv, rx = -a.ty, ry = a.tx, sg = new THREE.Group();
+      const sb = board(2.0, 2.0, SG[k]); sb.position.y = 3.3; sg.add(sb); pole(sg, 0, 2.4);
+      sg.position.set(a.x + rx * (a.hw + 2.2), 0, a.y + ry * (a.hw + 2.2)); sg.rotation.y = Math.atan2(-a.tx, -a.ty); scene.add(sg);
+      // Richtungstafel am Scheitel, außen
+      const ap = c.apex, out = c.right ? -1 : 1, q = course.route.pointAt(((c.s - 10) % L + L) % L), cg = new THREE.Group();
+      const cb = board(4.0, 1.0, CV[k]); cb.position.y = 1.7; cg.add(cb); pole(cg, -1.6, 1.3); pole(cg, 1.6, 1.3);
+      cg.position.set(ap.x - ap.ty * out * (ap.hw + 2.5), 0, ap.y + ap.tx * out * (ap.hw + 2.5)); cg.rotation.y = Math.atan2(-q.tx, -q.ty); scene.add(cg);
+    }
+    // PUG-Ringe auf der Strecke (Hindernisse): aufrechter Ring in den sechs PUG-Farben auf einem Sockel
+    const PC = ['#e94e1b', '#2a9fd6', '#f4b400', '#8bb83a', '#b4318e', '#0097a7'].map(c2 => new THREE.MeshLambertMaterial({ color: c2 }));
+    const arcGeo = new THREE.TorusGeometry(1.05, 0.26, 8, 10, Math.PI / 3 - 0.06), baseGeo = new THREE.CylinderGeometry(1.25, 1.35, 0.35, 16), baseMat = new THREE.MeshLambertMaterial({ color: '#f5f5f5' });
+    for (const pg of course.pugs || []) {
+      const g2 = new THREE.Group();
+      const base = new THREE.Mesh(baseGeo, baseMat); base.position.y = 0.17; g2.add(base);
+      for (let i = 0; i < 6; i++) { const arc = new THREE.Mesh(arcGeo, PC[i]); arc.rotation.z = i * Math.PI / 3; arc.position.y = 1.45; g2.add(arc); }
+      g2.position.set(pg.x, 0, pg.y); g2.rotation.y = Math.atan2(-pg.tx, -pg.ty); g2.traverse(o => { if (o.isMesh) o.castShadow = true; }); g2.userData.pug = true; scene.add(g2);
     }
   }
 
@@ -472,7 +496,7 @@ export function createRenderer3D(canvas, world, course) {
   const warn = []; const warnSprite = () => { const s = textSprite('⚠️', { size: 64, bg: null, h: 1.5 }); scene.add(s); return s; };
 
   // Item-Boxen, Raketen, Fahrzeuge
-  const boxMeshes = new Map(), boxMat = new Map(), boxGeo = new THREE.BoxGeometry(1.5, 1.5, 1.5);
+  const boxMeshes = new Map(), boxMat = new Map(), boxGeo = new THREE.BoxGeometry(2.3, 2.3, 2.3), beamGeo = new THREE.CylinderGeometry(0.5, 0.5, 14, 10, 1, true), beamMat = new THREE.MeshBasicMaterial({ color: '#fff3a0', transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide });
   const iconMat = icon => {
     if (!boxMat.has(icon)) {
       const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d');
@@ -480,7 +504,7 @@ export function createRenderer3D(canvas, world, course) {
       g.strokeStyle = '#fff'; g.lineWidth = 10; g.strokeRect(5, 5, 118, 118);
       g.font = '72px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(icon, 64, 70);
       const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
-      boxMat.set(icon, new THREE.MeshLambertMaterial({ map: t, transparent: true, opacity: 0.92, emissive: '#553300' }));
+      boxMat.set(icon, new THREE.MeshLambertMaterial({ map: t, transparent: true, opacity: 0.95, emissive: '#8a6000' }));
     }
     return boxMat.get(icon);
   };
@@ -503,7 +527,7 @@ export function createRenderer3D(canvas, world, course) {
   const mine = new THREE.Group(); {               // eigenes Fahrzeug: gelber Leuchtring + „DU“
     const ring = new THREE.Mesh(new THREE.RingGeometry(2.7, 3.0, 40), new THREE.MeshBasicMaterial({ color: '#ffeb3b', transparent: true, opacity: 0.7, depthWrite: false, side: THREE.DoubleSide }));
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.16; mine.add(ring);
-    const du = textSprite('DU', { size: 64, color: '#000', bg: '#ffeb3b', h: 0.8 }); du.position.y = 3.4; du.userData.du = true; mine.add(du);
+    const du = textSprite('DU', { size: 64, color: '#000', bg: '#ffeb3b', h: 0.6 }); du.position.y = 2.5; du.userData.du = true; mine.add(du);
     scene.add(mine);
   }
 
@@ -616,9 +640,11 @@ export function createRenderer3D(canvas, world, course) {
     // Item-Boxen
     if (session.boxes) for (const b of session.boxes) {
       let m = boxMeshes.get(b.id);
-      if (!m) { m = new THREE.Mesh(boxGeo, iconMat(b.icon || ITEMS[b.type]?.icon || '?')); boxMeshes.set(b.id, m); scene.add(m); }
-      m.visible = !session.taken.has(b.id);
-      m.position.set(b.x, 1.4 + Math.sin(t * 3 + b.id) * 0.25, b.y); m.rotation.set(0.4, t * 1.5 + b.id, 0.3);
+      if (!m) { m = new THREE.Mesh(boxGeo, iconMat(b.icon || ITEMS[b.type]?.icon || '?')); m.userData.beam = new THREE.Mesh(beamGeo, beamMat); boxMeshes.set(b.id, m); scene.add(m, m.userData.beam); }
+      m.visible = m.userData.beam.visible = !session.taken.has(b.id);
+      const pulse = 1 + Math.sin(t * 5 + b.id) * 0.08; m.scale.setScalar(pulse);
+      m.position.set(b.x, 2.0 + Math.sin(t * 3 + b.id) * 0.3, b.y); m.rotation.set(0.4, t * 1.5 + b.id, 0.3);
+      m.userData.beam.position.set(b.x, 7, b.y);         // Lichtsäule: Box schon von weitem zu sehen
     }
     // Raketen
     { const rs = session.rockets ? [...session.rockets, ...(session.srk || [])] : [];
@@ -654,7 +680,7 @@ export function createRenderer3D(canvas, world, course) {
     }
     for (const [id, o] of cars) if (!seen.has(id)) { scene.remove(o.grp); cars.delete(id); }
     mine.visible = !view && !cockpit && !!me;
-    if (mine.visible) { mine.position.set(me.x, 0, me.y); const s = 1 + 0.08 * Math.sin(t * 5); mine.children[0].scale.set(s, s, 1); mine.children[1].position.y = 3.4 + Math.sin(t * 4) * 0.15; }
+    if (mine.visible) { mine.position.set(me.x, 0, me.y); const s = 1 + 0.08 * Math.sin(t * 5); mine.children[0].scale.set(s, s, 1); mine.children[1].position.y = 2.5 + Math.sin(t * 4) * 0.1; }
     for (const s of markSprites) { const d = camera.position.distanceTo(s.position); s.visible = d > 14 && d < 90; }
 
     gl.render(scene, camera);
