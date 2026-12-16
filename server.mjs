@@ -3,6 +3,7 @@
 //   Passwort der Lehrkraft:  Umgebungsvariable HOST_PASSWORD (sonst wird beim Start ein zufälliges ausgegeben)
 import http from 'node:http';
 import fs from 'node:fs';
+import zlib from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
@@ -36,13 +37,23 @@ const server = http.createServer((req, res) => {
   if (p.endsWith('/')) p += 'index.html';
   const file = path.normalize(path.join(ROOT, p));
   if (!file.startsWith(ROOT + path.sep)) { res.writeHead(403); return res.end(); }
-  fs.readFile(file, (err, data) => {
-    if (err) { res.writeHead(404); return res.end('Nicht gefunden'); }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
-    res.end(data);
+  fs.stat(file, (err, st) => {
+    if (err || !st.isFile()) { res.writeHead(404); return res.end('Nicht gefunden'); }
+    const type = MIME[path.extname(file)] || 'application/octet-stream', etag = `"${st.size}-${Math.round(st.mtimeMs)}"`;
+    if (req.headers['if-none-match'] === etag) { res.writeHead(304, { ETag: etag }); return res.end(); }   // unverändert: nichts erneut senden (30 Geräte im Schul-WLAN)
+    let gz = /gzip/.test(req.headers['accept-encoding'] || '') && /json|javascript|html|css|svg/.test(type);
+    const send = data => { res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache', ETag: etag, ...(gz ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}) }); res.end(data); };
+    const hit = gz && gzCache.get(file);
+    if (hit && hit.etag === etag) return send(hit.data);
+    fs.readFile(file, (e2, data) => {
+      if (e2) { res.writeHead(404); return res.end('Nicht gefunden'); }
+      if (!gz) return send(data);
+      zlib.gzip(data, { level: 7 }, (e3, z) => { if (e3) { gz = false; return send(data); } gzCache.set(file, { etag, data: z }); send(z); });
+    });
   });
 });
 
+const gzCache = new Map();   // komprimierte Dateien (Karte, Gebäude, Three.js) nur einmal packen
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 2048 });
 wss.on('connection', ws => {
   const conn = { send: o => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); }, sendRaw: s => { if (ws.readyState === 1 && ws.bufferedAmount < 256e3) ws.send(s); }, close: () => ws.close(), player: null };

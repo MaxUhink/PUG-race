@@ -63,14 +63,20 @@ function readCityJSON(doc, header) {
   }
 }
 async function loadLod2() {
-  const limit = 500; let url = `${API}?bbox=${BBOX.join(',')}&limit=${limit}`, page = 0, offset = 0;
+  const limit = 250; let url = `${API}?bbox=${BBOX.join(',')}&limit=${limit}`, page = 0, offset = 0;
   while (url && page < 80) {
-    const r = await get(url, 'application/city+json, application/city+json-seq;q=0.9, application/json;q=0.5');
-    const ct = r.headers.get('content-type') || '', txt = await r.text();
-    if (!r.ok) throw new Error(`LoD2-Abfrage fehlgeschlagen (HTTP ${r.status}): ${txt.slice(0, 300)}`);
-    const before = objs.length;
+    let r, ct, txt, doc = null;
+    for (let attempt = 1; attempt <= 4; attempt++) {         // abgeschnittene Antworten wiederholen
+      r = await get(url, 'application/city+json, application/city+json-seq;q=0.9, application/json;q=0.5');
+      ct = r.headers.get('content-type') || ''; txt = await r.text().catch(e => (console.warn('  Lesefehler:', e.message), ''));
+      if (!r.ok) throw new Error(`LoD2-Abfrage fehlgeschlagen (HTTP ${r.status}): ${txt.slice(0, 300)}`);
+      try { doc = JSON.parse(txt); break; } catch { doc = null; }
+      if (/\n\s*\{/.test(txt.slice(0, 5000)) && !txt.trimStart().startsWith('{"type":"CityJSON"')) break;   // Zeilenformat
+      console.warn(`  Antwort unvollständig (${txt.length} Zeichen, Versuch ${attempt}), Ende: …${txt.slice(-80)}`);
+      if (attempt === 4) throw new Error('Antwort bleibt unvollständig: ' + url);
+      await new Promise(res => setTimeout(res, 3000 * attempt));
+    }
     if (!txt.trim()) { console.log('  Leere Seite – fertig.'); break; }
-    let doc = null; try { doc = JSON.parse(txt); } catch {}
     if (doc && doc.type === 'CityJSON') {
       readCityJSON(doc);
       if (page === 0) console.log('  Format: CityJSON', doc.version, '| CRS:', JSON.stringify(doc.metadata?.referenceSystem || ''), '| Schlüssel:', Object.keys(doc).join(','), '| Content-Type:', ct);
