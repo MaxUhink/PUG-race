@@ -62,40 +62,52 @@ function readCityJSON(doc, header) {
     objs.push({ id, type: o.type, parent: o.parents?.[0] || null, roofType: o.attributes?.roofType ?? null, h: o.attributes?.measuredHeight ?? null, faces });
   }
 }
-async function loadLod2() {
-  const limit = 250; let url = `${API}?bbox=${BBOX.join(',')}&limit=${limit}`, page = 0, offset = 0;
-  while (url && page < 80) {
-    let r, ct, txt, doc = null;
-    for (let attempt = 1; attempt <= 4; attempt++) {         // abgeschnittene Antworten wiederholen
-      r = await get(url, 'application/city+json, application/city+json-seq;q=0.9, application/json;q=0.5');
-      ct = r.headers.get('content-type') || ''; txt = await r.text().catch(e => (console.warn('  Lesefehler:', e.message), ''));
-      if (!r.ok) throw new Error(`LoD2-Abfrage fehlgeschlagen (HTTP ${r.status}): ${txt.slice(0, 300)}`);
-      if (!txt.trim()) break;
-      try { doc = JSON.parse(txt); break; } catch { doc = null; }
-      if (/\n\s*\{/.test(txt.slice(0, 5000)) && !txt.trimStart().startsWith('{"type":"CityJSON"')) break;   // Zeilenformat
-      console.warn(`  Antwort unvollständig (${txt.length} Zeichen, Versuch ${attempt}), Ende: …${txt.slice(-80)}`);
-      if (attempt === 4) throw new Error('Antwort bleibt unvollständig: ' + url);
-      await new Promise(res => setTimeout(res, 3000 * attempt));
-    }
-    if (!txt.trim()) { console.log('  Leere Seite – fertig.'); break; }
-    const before = objs.length;
-    if (doc && doc.type === 'CityJSON') {
-      readCityJSON(doc);
-      if (page === 0) console.log('  Format: CityJSON', doc.version, '| CRS:', JSON.stringify(doc.metadata?.referenceSystem || ''), '| Schlüssel:', Object.keys(doc).join(','), '| Content-Type:', ct);
-    } else if (doc) {
-      throw new Error('Unerwartetes Format: ' + txt.slice(0, 400));
-    } else {
-      const lines = txt.split('\n').filter(l => l.trim()); if (!lines.length) break; const header = JSON.parse(lines[0]);
-      if (page === 0) console.log('  Format: CityJSON-Seq', header.version, '| CRS:', JSON.stringify(header.metadata?.referenceSystem || ''), '| Content-Type:', ct);
-      for (const l of lines.slice(header.type === 'CityJSON' ? 1 : 0)) readCityJSON(JSON.parse(l), header);
-    }
-    const got = objs.length - before; page++;
-    console.log(`  Seite ${page}: ${got} Objekte (gesamt ${objs.length})`);
-    const link = r.headers.get('link'); const next = link && /<([^>]+)>;\s*rel="?next"?/.exec(link);
-    if (next) url = next[1];
-    else if (got >= limit * 0.9) { offset += limit; url = `${API}?bbox=${BBOX.join(',')}&limit=${limit}&offset=${offset}`; }
-    else url = null;
+const seen = new Set();
+function readAny(txt) {           // liefert Anzahl neuer Objekte oder null bei kaputter Antwort
+  const before = objs.length;
+  let doc = null; try { doc = JSON.parse(txt); } catch {}
+  if (doc && doc.type === 'CityJSON') readCityJSON(doc);
+  else if (doc) throw new Error('Unerwartetes Format: ' + txt.slice(0, 400));
+  else {
+    const lines = txt.split('\n').filter(l => l.trim());
+    try { const header = JSON.parse(lines[0]); for (const l of lines.slice(header.type === 'CityJSON' ? 1 : 0)) readCityJSON(JSON.parse(l), header); }
+    catch { objs.length = before; return null; }
   }
+  // doppelte (gleiche ID) entfernen
+  let k = before; for (let i = before; i < objs.length; i++) { const o = objs[i]; if (seen.has(o.id)) continue; seen.add(o.id); objs[k++] = o; } objs.length = k;
+  if (!readAny.logged && doc) { readAny.logged = true; console.log('  Format: CityJSON', doc.version, '| CRS:', JSON.stringify(doc.metadata?.referenceSystem || '')); }
+  return objs.length - before;
+}
+async function fetchPage(offset, limit) {
+  const url = `${API}?bbox=${BBOX.join(',')}&limit=${limit}&offset=${offset}`;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const r = await get(url, 'application/city+json, application/city+json-seq;q=0.9, application/json;q=0.5');
+    const txt = await r.text().catch(() => '');
+    if (!r.ok) throw new Error(`LoD2-Abfrage fehlgeschlagen (HTTP ${r.status}): ${txt.slice(0, 300)}`);
+    if (!txt.trim()) return 0;
+    const n = readAny(txt); if (n !== null) return n;
+    await new Promise(res => setTimeout(res, 2000));
+  }
+  return null;     // Antwort bricht immer an derselben Stelle ab
+}
+let skipped = 0;
+async function fetchRange(offset, limit) {    // bei kaputter Seite: in kleinere Seiten teilen, einzelnes kaputtes Gebäude überspringen
+  const n = await fetchPage(offset, limit);
+  if (n !== null) return n;
+  if (limit === 1) { skipped++; console.warn(`  Gebäude an Position ${offset} lässt sich nicht laden – übersprungen`); return 1; }
+  console.warn(`  Seite ab ${offset} (${limit}) unvollständig – lade in kleineren Teilen`);
+  const sub = Math.max(1, Math.ceil(limit / 5)); let tot = 0;
+  for (let o = offset; o < offset + limit; o += sub) tot += await fetchRange(o, Math.min(sub, offset + limit - o));
+  return tot;
+}
+async function loadLod2() {
+  const limit = 250;
+  for (let offset = 0, page = 1; page <= 120; offset += limit, page++) {
+    const n = await fetchRange(offset, limit);
+    console.log(`  Seite ${page} (ab ${offset}): ${n} Objekte (gesamt ${objs.length})`);
+    if (n === 0) break;
+  }
+  if (skipped) console.warn('  Übersprungene Gebäude:', skipped);
 }
 
 // ---- 2) Luftbild (DOP) in Kacheln laden ----
