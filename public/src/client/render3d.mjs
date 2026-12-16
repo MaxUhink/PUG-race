@@ -34,7 +34,7 @@ function adapt() {
 
 // ---- Geometrie-Helfer: Dreiecke in Arrays sammeln, am Ende EIN Mesh pro Farbe/Ebene ----
 class Bucket {
-  constructor() { this.p = []; this.c = []; }
+  constructor() { this.p = []; this.c = []; this.uv = []; }
   tri(a, b, c, col) {           // a,b,c = [x,y,z]; Normale aus dem Dreieck
     this.p.push(...a, ...b, ...c); if (col) for (let i = 0; i < 3; i++) this.c.push(col.r, col.g, col.b);
   }
@@ -46,6 +46,7 @@ class Bucket {
   mesh(material, flatUp = false) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
     if (this.c.length) g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+    if (this.uv.length) g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     if (flatUp) { const n = new Float32Array(this.p.length); for (let i = 1; i < n.length; i += 3) n[i] = 1; g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); }
     else g.computeVertexNormals();
     return new THREE.Mesh(g, material);
@@ -89,6 +90,66 @@ const hash = (x, y) => { let h = Math.imul((x | 0) ^ 0x9e3779b9, 0x85ebca6b) ^ M
 const ROOF = ['#b5533c', '#a24a37', '#8e4433', '#c0664a', '#5a5e66', '#4a4e55', '#7a4f3e'].map(c => new THREE.Color(c));
 const WALL = ['#f3e7d3', '#ead8bd', '#f6f1e8', '#e9d2b4', '#dcd6cc', '#f2dcc2', '#e8c9a8'].map(c => new THREE.Color(c));
 const FLAT_SMALL = new Set(['garage', 'garages', 'carport', 'shed', 'roof', 'service']);
+
+// ---- Echte 3D-Gebäude (LoD2) mit Dachfarben aus dem Luftbild und Fassaden-Typen ----
+function facadeTex(kind) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 128, 128);
+  if (kind === 'brick') {                 // Klinker: Fugenraster
+    g.fillStyle = '#d9d9d9'; for (let y = 0; y < 128; y += 8) { g.fillRect(0, y, 128, 1.5); for (let x = (y / 8) % 2 ? 0 : 8; x < 128; x += 16) g.fillRect(x, y, 1.5, 8); }
+  } else { for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.05})`; g.fillRect(Math.random() * 128, Math.random() * 128, 2, 2); } }
+  if (kind !== 'plain') {                 // Fenster: 1,45 m breit, 1,4 m hoch, ab 0,9 m über jedem Geschoss
+    g.fillStyle = '#f4f4f4'; g.fillRect(33, 128 - 92, 62, 63);
+    const gr = g.createLinearGradient(0, 40, 0, 90); gr.addColorStop(0, '#5d7896'); gr.addColorStop(1, '#2c3a4b'); g.fillStyle = gr; g.fillRect(37, 128 - 88, 54, 55);
+    g.fillStyle = '#e8e8e8'; g.fillRect(62, 128 - 88, 4, 55); g.fillStyle = '#bdbdbd'; g.fillRect(30, 128 - 30, 68, 4);
+  }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+const PLASTER = ['#f4efe6', '#efe6d2', '#e9e2d6', '#f2e6c9', '#ddd8d0', '#f6f2ea'].map(c => new THREE.Color(c));
+const BRICKC = ['#a8523a', '#9a4632', '#b86a4b', '#8a3f2e', '#c9a36b'].map(c => new THREE.Color(c));
+function buildLod2(world, grp) {
+  const D = world.map.b3d, s = 1 / (D.scale || 10), roof = new Bucket(), walls = { plaster: new Bucket(), brick: new Bucket(), plain: new Bucket() };
+  const feet = [], grid = new Map(), G = 25, key = (i, j) => i + ':' + j;
+  const schoolC = world.buildings.filter(b => b.main || b.school).map(b => ({ main: !!b.main, c: b.pts.reduce((a, p) => [a[0] + p[0] / b.pts.length, a[1] + p[1] / b.pts.length], [0, 0]) }));
+  const inPoly = (x, y, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+  const N = new THREE.Vector3(), U = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+  for (const b of D.b) {
+    const rings = (b.fp || []).map(r => { const o = []; for (let i = 0; i < r.length; i += 2) o.push([r[i] * s, r[i + 1] * s]); return o; }).filter(r => r.length > 2);
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, zmax = 0;
+    for (const f of b.f) for (let i = 1; i < f.length; i += 3) { const x = f[i] * s, y = f[i + 1] * s; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); zmax = Math.max(zmax, f[i + 2] * s); }
+    if (rings.length) { const fi = feet.push(rings) - 1; for (let i = Math.floor(x0 / G); i <= Math.floor(x1 / G); i++) for (let j = Math.floor(y0 / G); j <= Math.floor(y1 / G); j++) { const k = key(i, j); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(fi); } }
+    const h = hash(Math.round(x0 * 7), Math.round(y0 * 7));
+    const sc = schoolC.find(q => rings.some(r => inPoly(q.c[0], q.c[1], r)));
+    const kind = zmax < 3.6 ? 'plain' : sc ? 'plaster' : h < 0.58 ? 'plaster' : 'brick';
+    const wallC = sc ? new THREE.Color(sc.main ? '#f0a060' : '#f5cfa6') : kind === 'brick' ? BRICKC[Math.floor(hash(Math.round(y0), 3) * BRICKC.length)] : PLASTER[Math.floor(hash(Math.round(x0), 5) * PLASTER.length)];
+    const roofC = b.c ? new THREE.Color().setRGB(b.c[0] / 255, b.c[1] / 255, b.c[2] / 255, THREE.SRGBColorSpace) : ROOF[Math.floor(h * ROOF.length)];
+    for (const f of b.f) {
+      const isRoof = f[0] === 1, P = [];
+      for (let i = 1; i < f.length; i += 3) P.push([f[i] * s, f[i + 2] * s, f[i + 1] * s]);   // 3D: (x, Höhe, y)
+      if (P.length > 3 && P[0][0] === P.at(-1)[0] && P[0][1] === P.at(-1)[1] && P[0][2] === P.at(-1)[2]) P.pop();
+      if (P.length < 3) continue;
+      N.set(0, 0, 0); for (let i = 0; i < P.length; i++) { const a = P[i], c = P[(i + 1) % P.length]; N.x += (a[1] - c[1]) * (a[2] + c[2]); N.y += (a[2] - c[2]) * (a[0] + c[0]); N.z += (a[0] - c[0]) * (a[1] + c[1]); }
+      if (N.lengthSq() < 1e-9) continue; N.normalize();
+      // Ebene für die Zerlegung in Dreiecke: Dach -> Grundriss, Wand -> (waagerecht, Höhe)
+      let flat2;
+      if (isRoof || Math.abs(N.y) > 0.5) flat2 = P.map(p => new THREE.Vector2(p[0], p[2]));
+      else { U.crossVectors(UP, N).normalize(); flat2 = P.map(p => new THREE.Vector2(p[0] * U.x + p[2] * U.z, p[1])); }
+      let tris; try { tris = THREE.ShapeUtils.triangulateShape(flat2, []); } catch { continue; }
+      if (isRoof) { for (const [a, b2, c] of tris) roof.tri(P[a], P[b2], P[c], roofC); continue; }
+      const bk = walls[kind];
+      for (const [a, b2, c] of tris) { bk.tri(P[a], P[b2], P[c], wallC); for (const k of [a, b2, c]) bk.uv.push(flat2[k].x / 3.2, P[k][1] / 3.0); }
+    }
+  }
+  const rm = roof.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); rm.receiveShadow = true; grp.add(rm);
+  for (const k of ['plaster', 'brick', 'plain']) if (walls[k].p.length) grp.add(walls[k].mesh(new THREE.MeshLambertMaterial({ vertexColors: true, map: facadeTex(k), side: THREE.DoubleSide })));
+  return {
+    covers(pts) {          // OSM-Gebäude liegt in einem echten 3D-Gebäude -> nicht doppelt zeichnen
+      const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+      return (grid.get(key(Math.floor(cx / G), Math.floor(cy / G))) || []).some(fi => feet[fi].some(r => inPoly(cx, cy, r)));
+    }
+  };
+}
 
 // ---- Statische Welt (Boden, Straßen, Häuser, Bäume): einmal pro Karte, von allen Strecken geteilt ----
 const STATIC = new WeakMap();
@@ -135,8 +196,10 @@ function buildStatic(world) {
   // Häuser: Wände hochgezogen, Wohnhäuser mit Satteldach, sonst Flachdach. Ein Mesh mit Vertex-Farben.
   const hb = new Bucket(), win = new Bucket(), up = new THREE.Vector3();
   const wallTri = (a, b, c, col) => hb.tri(a, b, c, col);
+  const lod = world.map.b3d?.b?.length ? buildLod2(world, grp) : null;      // echte 3D-Gebäude (Geobasis NRW), falls geladen
   for (const b of world.buildings) {
     const pts = b.pts; if (pts.length < 3) continue;
+    if (lod && lod.covers(b.pts)) continue;                                  // schon als echtes 3D-Gebäude da
     let area = 0, cxb = 0, czb = 0; for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; area += p[0] * q[1] - q[0] * p[1]; cxb += p[0]; czb += p[1]; }
     const sgn = Math.sign(area) || 1; area = Math.abs(area) / 2; cxb /= pts.length; czb /= pts.length;
     const typ = b.tags?.building || 'yes', h0 = hash(Math.round(cxb * 3), Math.round(czb * 3));

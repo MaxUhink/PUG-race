@@ -70,6 +70,7 @@ async function loadLod2() {
       r = await get(url, 'application/city+json, application/city+json-seq;q=0.9, application/json;q=0.5');
       ct = r.headers.get('content-type') || ''; txt = await r.text().catch(e => (console.warn('  Lesefehler:', e.message), ''));
       if (!r.ok) throw new Error(`LoD2-Abfrage fehlgeschlagen (HTTP ${r.status}): ${txt.slice(0, 300)}`);
+      if (!txt.trim()) break;
       try { doc = JSON.parse(txt); break; } catch { doc = null; }
       if (/\n\s*\{/.test(txt.slice(0, 5000)) && !txt.trimStart().startsWith('{"type":"CityJSON"')) break;   // Zeilenformat
       console.warn(`  Antwort unvollständig (${txt.length} Zeichen, Versuch ${attempt}), Ende: …${txt.slice(-80)}`);
@@ -77,6 +78,7 @@ async function loadLod2() {
       await new Promise(res => setTimeout(res, 3000 * attempt));
     }
     if (!txt.trim()) { console.log('  Leere Seite – fertig.'); break; }
+    const before = objs.length;
     if (doc && doc.type === 'CityJSON') {
       readCityJSON(doc);
       if (page === 0) console.log('  Format: CityJSON', doc.version, '| CRS:', JSON.stringify(doc.metadata?.referenceSystem || ''), '| Schlüssel:', Object.keys(doc).join(','), '| Content-Type:', ct);
