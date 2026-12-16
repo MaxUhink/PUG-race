@@ -1,0 +1,131 @@
+// Low-Poly-3D-Fahrzeuge, im Code gebaut (keine Dateien zu laden).
+// Koordinaten: Fahrtrichtung = +x, oben = +y, Boden bei y = 0. Länge ca. 4,2 m, Breite ca. 1,9 m (gleich für alle).
+import * as THREE from 'three';
+
+const mats = new Map();
+function mat(color, opts = {}) {
+  const k = color + JSON.stringify(opts);
+  if (!mats.has(k)) mats.set(k, new THREE.MeshLambertMaterial({ color, ...opts }));
+  return mats.get(k);
+}
+const BOX = new THREE.BoxGeometry(1, 1, 1), CYL = new THREE.CylinderGeometry(1, 1, 1, 12), SPH = new THREE.SphereGeometry(1, 12, 8), CONE = new THREE.ConeGeometry(1, 1, 10);
+function part(g, geo, color, [x, y, z], [sx, sy, sz], rot, opts) {
+  const m = new THREE.Mesh(geo, typeof color === 'string' ? mat(color, opts) : color);
+  m.position.set(x, y, z); m.scale.set(sx, sy, sz); if (rot) m.rotation.set(rot[0] || 0, rot[1] || 0, rot[2] || 0);
+  g.add(m); return m;
+}
+const box = (g, c, p, s, r, o) => part(g, BOX, c, p, s, r, o);
+const ball = (g, c, p, s, r, o) => part(g, SPH, c, p, s, r, o);
+function wheel(g, x, z, r = 0.38, w = 0.3) {
+  const m = part(g, CYL, '#1b1b1b', [x, r, z], [r, w, r], [Math.PI / 2, 0, 0]);
+  part(g, CYL, '#9aa3ad', [x, r, z + Math.sign(z) * w * 0.52], [r * 0.5, 0.02, r * 0.5], [Math.PI / 2, 0, 0]);
+  return m;
+}
+const GLASS = '#1d2b3e', SKIN = '#f1c9a0';
+const lighter = (c, f) => '#' + new THREE.Color(c).lerp(new THREE.Color('#ffffff'), f).getHexString();
+const darker = (c, f) => '#' + new THREE.Color(c).lerp(new THREE.Color('#000000'), f).getHexString();
+
+function rider(g, x, y, jacket, helmet, lean = 0) {
+  box(g, jacket, [x, y + 0.35, 0], [0.45, 0.7, 0.55], [0, 0, -lean]);
+  ball(g, helmet, [x + 0.12 + lean * 0.4, y + 0.88, 0], [0.24, 0.24, 0.24]);
+  box(g, '#111', [x + 0.3 + lean * 0.4, y + 0.88, 0], [0.06, 0.12, 0.3]);
+}
+
+const BUILD = {
+  auto(g, c) {
+    [[1.3, 0.85], [1.3, -0.85], [-1.3, 0.85], [-1.3, -0.85]].forEach(([x, z]) => wheel(g, x, z));
+    box(g, c, [0, 0.65, 0], [4.2, 0.6, 1.8]);
+    box(g, c, [-0.25, 1.2, 0], [2.1, 0.55, 1.6]);
+    box(g, GLASS, [0.82, 1.2, 0], [0.06, 0.48, 1.5], [0, 0, 0.55]);
+    box(g, GLASS, [-1.3, 1.2, 0], [0.06, 0.46, 1.5], [0, 0, -0.5]);
+    box(g, GLASS, [-0.25, 1.22, 0.81], [1.8, 0.4, 0.02]); box(g, GLASS, [-0.25, 1.22, -0.81], [1.8, 0.4, 0.02]);
+    box(g, '#fff6c4', [2.1, 0.7, 0.6], [0.04, 0.18, 0.35], null, { emissive: '#665a20' }); box(g, '#fff6c4', [2.1, 0.7, -0.6], [0.04, 0.18, 0.35], null, { emissive: '#665a20' });
+    box(g, '#e0262a', [-2.1, 0.75, 0.62], [0.04, 0.16, 0.3], null, { emissive: '#600' }); box(g, '#e0262a', [-2.1, 0.75, -0.62], [0.04, 0.16, 0.3], null, { emissive: '#600' });
+    box(g, darker(c, 0.3), [0.7, 1.0, 0.98], [0.2, 0.1, 0.12]); box(g, darker(c, 0.3), [0.7, 1.0, -0.98], [0.2, 0.1, 0.12]);
+  },
+  sport(g, c) {
+    wheel(g, 1.35, 0.88, 0.36, 0.3); wheel(g, 1.35, -0.88, 0.36, 0.3); wheel(g, -1.35, 0.9, 0.4, 0.42); wheel(g, -1.35, -0.9, 0.4, 0.42);
+    box(g, c, [0, 0.52, 0], [4.4, 0.45, 1.9]);
+    box(g, c, [1.6, 0.72, 0], [1.2, 0.12, 1.6], [0, 0, -0.18]);
+    box(g, GLASS, [0.0, 0.95, 0], [1.8, 0.4, 1.3], [0, 0, 0]);
+    box(g, c, [-1.3, 0.85, 0], [1.2, 0.25, 1.7]);
+    box(g, '#ffffff', [0, 0.76, 0.22], [4.42, 0.02, 0.16]); box(g, '#ffffff', [0, 0.76, -0.22], [4.42, 0.02, 0.16]);
+    box(g, '#1a1a1a', [-2.15, 1.25, 0], [0.35, 0.06, 2.0]); box(g, '#1a1a1a', [-2.1, 1.05, 0.6], [0.1, 0.4, 0.06]); box(g, '#1a1a1a', [-2.1, 1.05, -0.6], [0.1, 0.4, 0.06]);
+    box(g, '#ff2a2a', [-2.21, 0.6, 0.6], [0.03, 0.08, 0.4], null, { emissive: '#700' }); box(g, '#ff2a2a', [-2.21, 0.6, -0.6], [0.03, 0.08, 0.4], null, { emissive: '#700' });
+    box(g, '#111', [2.22, 0.35, 0], [0.12, 0.08, 1.7]);
+  },
+  moto(g, c) {
+    wheel(g, 1.4, 0, 0.4, 0.22); wheel(g, -1.4, 0, 0.42, 0.3);
+    box(g, c, [0.2, 0.75, 0], [2.6, 0.5, 0.5]);
+    box(g, c, [1.3, 1.0, 0], [0.7, 0.45, 0.55], [0, 0, 0.3]);
+    box(g, 'rgb(90,130,180)', [1.55, 1.3, 0], [0.08, 0.3, 0.45], [0, 0, 0.5], { transparent: true, opacity: 0.7 });
+    box(g, '#888', [-1.0, 0.55, 0.32], [1.1, 0.12, 0.12]);
+    rider(g, -0.1, 0.9, darker(c, 0.6), lighter(c, 0.4), 0.6);
+  },
+  scooter(g, c) {
+    wheel(g, 0.95, 0, 0.18, 0.1); wheel(g, -0.9, 0, 0.18, 0.1);
+    box(g, '#2b2b2b', [0, 0.25, 0], [2.0, 0.1, 0.4]);
+    box(g, '#333', [0.95, 0.85, 0], [0.06, 1.2, 0.06]); box(g, '#111', [0.95, 1.45, 0], [0.06, 0.06, 0.7]);
+    box(g, darker(c, 0.4), [-0.25, 1.25, 0], [0.25, 0.45, 0.45]);
+    box(g, '#334', [0.05, 0.62, 0.12], [0.16, 0.75, 0.16]); box(g, '#334', [0.05, 0.62, -0.12], [0.16, 0.75, 0.16]);
+    rider(g, 0.0, 1.0, c, lighter(c, 0.5), 0.1);
+  },
+  bike(g, c) {
+    for (const x of [1.15, -1.15]) part(g, new THREE.TorusGeometry(0.45, 0.05, 6, 16), '#1b1b1b', [x, 0.45, 0], [1, 1, 1]);
+    box(g, darker(c, 0.1), [0, 0.75, 0], [2.0, 0.07, 0.07], [0, 0, 0.05]);
+    box(g, darker(c, 0.1), [-0.3, 0.6, 0], [0.07, 0.6, 0.07], [0, 0, 0.3]);
+    box(g, '#222', [1.0, 1.05, 0], [0.07, 0.07, 0.6]);
+    box(g, '#222', [-0.05, 0.6, 0.15], [0.14, 0.6, 0.14]); box(g, '#222', [-0.05, 0.6, -0.15], [0.14, 0.6, 0.14]);
+    rider(g, -0.15, 0.85, c, lighter(c, 0.5), 0.5);
+  },
+  horse(g, c) {
+    const dk = darker(c, 0.45), mane = darker(c, 0.65);
+    for (const [x, z] of [[0.9, 0.3], [0.9, -0.3], [-0.9, 0.3], [-0.9, -0.3]]) { box(g, dk, [x, 0.55, z], [0.18, 1.1, 0.18]).userData.leg = Math.sign(x) * Math.sign(z); box(g, '#2a2420', [x, 0.06, z], [0.2, 0.12, 0.2]); }
+    ball(g, c, [0, 1.35, 0], [1.25, 0.5, 0.45]);
+    box(g, c, [1.25, 1.75, 0], [0.4, 0.9, 0.32], [0, 0, -0.6]);
+    box(g, c, [1.7, 2.05, 0], [0.75, 0.3, 0.28], [0, 0, 0.25]);
+    box(g, '#f5f0e8', [1.85, 2.13, 0], [0.5, 0.05, 0.08], [0, 0, 0.25]);
+    box(g, mane, [1.15, 1.95, 0], [0.55, 0.25, 0.08], [0, 0, -0.6]);
+    box(g, mane, [-1.35, 1.2, 0], [0.12, 0.8, 0.14], [0, 0, 0.5]).userData.tail = true;
+    box(g, '#f4f4f4', [-0.1, 1.83, 0], [0.9, 0.04, 1.0]); box(g, '#6d4426', [-0.1, 1.9, 0], [0.7, 0.12, 0.6]);
+    rider(g, -0.15, 1.95, '#34495e', '#263238', 0.15);
+  },
+  squirrel(g, c) {
+    const lt = lighter(c, 0.35), dk = darker(c, 0.4);
+    ball(g, c, [0.1, 0.55, 0], [0.9, 0.5, 0.45]);
+    ball(g, c, [1.0, 0.85, 0], [0.38, 0.35, 0.35]);
+    for (const z of [0.18, -0.18]) { box(g, dk, [0.95, 1.25, z], [0.08, 0.25, 0.1]); ball(g, '#111', [1.32, 0.95, z * 0.9], [0.06, 0.06, 0.06]); }
+    ball(g, '#e8a0a0', [1.38, 0.82, 0], [0.05, 0.05, 0.05]);
+    const tail = new THREE.Group(); tail.position.set(-0.7, 0.7, 0); tail.userData.tail = true; g.add(tail);
+    ball(tail, c, [-0.45, 0.55, 0], [0.55, 0.9, 0.42], [0, 0, 0.45]); ball(tail, lt, [-0.6, 1.1, 0], [0.42, 0.5, 0.38]);
+    ball(g, '#a1764a', [1.45, 0.55, 0], [0.13, 0.15, 0.13]); ball(g, '#6d4c2e', [1.45, 0.67, 0], [0.12, 0.06, 0.12]);
+    for (const [x, z] of [[0.6, 0.3], [0.6, -0.3], [-0.4, 0.35], [-0.4, -0.35]]) ball(g, dk, [x, 0.12, z], [0.2, 0.12, 0.12]);
+  },
+  snail(g, c) {
+    box(g, '#cbb58c', [0.1, 0.25, 0], [3.6, 0.45, 0.8]);
+    ball(g, '#cbb58c', [1.9, 0.35, 0], [0.3, 0.3, 0.4]);
+    for (const z of [0.22, -0.22]) { box(g, '#8a7350', [2.1, 0.75, z], [0.06, 0.7, 0.06], [0, 0, -0.3]); ball(g, '#3a2f20', [2.22, 1.1, z], [0.1, 0.1, 0.1]); }
+    const shell = ball(g, c, [-0.25, 1.05, 0], [1.05, 0.95, 0.7]);
+    part(g, new THREE.TorusGeometry(0.55, 0.12, 8, 20), darker(c, 0.5), [-0.25, 1.05, 0.62], [1, 1, 1]);
+    part(g, new THREE.TorusGeometry(0.55, 0.12, 8, 20), darker(c, 0.5), [-0.25, 1.05, -0.62], [1, 1, 1]);
+    shell.userData.shell = true;
+  }
+};
+
+export function makeVehicle(kind, color) {
+  const g = new THREE.Group();
+  (BUILD[kind] || BUILD.auto)(g, color || '#e53935');
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+
+// Kleine Bewegungen (Beine, Schweif), nur Aussehen
+export function animateVehicle(g, kind, t, speed) {
+  if (kind !== 'horse' && kind !== 'squirrel' && kind !== 'snail') return;
+  const f = Math.min(1, Math.abs(speed) / 8);
+  g.traverse(o => {
+    if (o.userData.leg) o.rotation.z = Math.sin(t * 12) * 0.5 * f * o.userData.leg;
+    if (o.userData.tail) o.rotation.x = Math.sin(t * 6) * 0.25 * (0.3 + f);
+  });
+  if (kind === 'squirrel') g.children[0].position.y = 0.55 + Math.abs(Math.sin(t * 10)) * 0.25 * f;
+}

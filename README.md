@@ -1,0 +1,83 @@
+# Ustinov-Rennen 3D
+
+Eigenständige 3D-Version des Ustinov-Rennens (Mehrspieler-Rennspiel im Browser auf dem echten Straßennetz um die Peter-Ustinov-Gesamtschule Monheim). Das 2D-Spiel liegt unverändert im Repository `ustinov-race`.
+
+**Stand: Ausbaustufe 1 (Prototyp).** Rennen in 3D mit Verfolgerkamera (👀) und Cockpit (🎥, Knopf oben in der Mitte), 3D-Häuser, Bäume, Fahrlinie, nächster Checkpoint als grüner Bogen, Item-Boxen, Raketen, PUG-Ring-Hindernisse, Schulkinder am Zebrastreifen, alle 8 Fahrzeuge als Low-Poly-Modelle, automatische Grafikstufen. Noch in 2D: Fußball-Stadion, Übungsplatz und die Tafelansicht der Rennleitung. Geräte ohne WebGL spielen automatisch in 2D.
+
+Technik: Three.js (`public/vendor/three.module.js`, r170), 3D-Darstellung in `public/src/client/render3d.mjs` und `models3d.mjs`. Spiellogik, Server, Lobby und Rennleitung sind aus dem 2D-Spiel übernommen.
+
+Render: eigener Dienst `ustinov-rennen-3d` (Blueprint `render.yaml`), eigenes `HOST_PASSWORD` setzen.
+
+---
+
+## Spielregeln und Ablauf (wie im 2D-Spiel)
+## So läuft eine Stunde
+1. **Vorher:** die Adresse des Render-Dienstes (z. B. `https://ustinov-rennen-3d.onrender.com`) einmal aufrufen (der kostenlose Server schläft nach Leerlauf und braucht ca. 1 min zum Aufwachen).
+2. **Lehrkraft (Tafel):** `/host.html` öffnen, Passwort eingeben, Strecke, Runden, Hindernisse (wenig/mittel/viel), Item-Dichte (50/100/150 %) und ggf. Startaufstellung wählen. Siegersprüche freigeben (✓) oder löschen (✕) – nur freigegebene erscheinen bei der Siegerehrung der ersten drei. Der QR-Code führt die Schüler zum Spiel.
+3. **Schüler:** öffnen die Hauptadresse, geben Namen, Farbe, Fahrzeug (Auto, Sportwagen, Motorrad, E-Scooter, Fahrrad, Pferd, Eichhörnchen, Schnecke – nur Aussehen, alle fahren gleich) und optional einen Siegerspruch ein und warten in der Lobby. Optionen: Steuerungsart, Seiten tauschen, Karte dreht mit. Wer später kommt (oder den Browser geschlossen hat), steigt ins laufende Rennen ein – hinten bzw. mit seinem alten Fahrzeug.
+4. **Start:** Countdown 3-2-1. Die Tafel zeigt die ganze Strecke mit allen Fahrern live (⛶ = Vollbild, Esc = zurück zur Rennleitung).
+5. **Lehrer-Effekte während des Rennens:** ⏩ Doppeltes Tempo (5 s), 🐌 Halbes Tempo (3 s), 🚀 Raketen für alle, 💥 Rempeln (3 s: Fahrzeuge prallen voneinander ab), ⏹ Rennen beenden. In der Spielerliste: ✏️ umbenennen, ✕ entfernen.
+6. **Ende:** wenn alle im Ziel sind, die Lehrkraft beendet, oder automatisch per **Zeitlimit**: Sobald die Hälfte der Fahrer auf der zweiten Hälfte der letzten Runde (oder im Ziel) ist, läuft ein Countdown von 30–90 s (je nach Streckenlänge: ca. 35 s pro km), sichtbar bei allen und auf der Tafel. Spätestens 120 s nach dem ersten Zieleinlauf ist ebenfalls Schluss. Nachzügler werden nach Fortschritt gewertet. Wer im Ziel ist, sieht die Übersicht. Danach Siegerehrung (Platz 3, 2, 1) auf allen Geräten, auf der Tafel mit Musik, mit Rennergebnis, schnellster Runde und Gesamtwertung. „Neue Runde“ führt zurück zur Lobby.
+7. **Gesamtwertung:** Punkte 25-18-15-12-10-8-6-4-2, ab Platz 10 je 1 Punkt fürs Ankommen, nicht im Ziel 0. Zählt über alle Rennen, bis die Lehrkraft sie zurücksetzt (oder der Server neu startet). **Startaufstellung** (abschaltbar): Neue vorne, dann umgekehrte Reihenfolge des letzten Rennens.
+
+## Modi (Rennleitung → Modus)
+- **🏁 Rennen** – wie oben beschrieben.
+- **⚽ Fußball im Ustinov-Stadion** (110 × 68 m, PUG-Logo im Mittelkreis): Team Rot (links) gegen Team Blau (rechts), Fahrzeuge in Teamfarbe.
+  - Teams: zufällig · Kinder wählen selbst (danach fest; ein Team höchstens 1 Spieler mehr) · Lehrkraft teilt ein. Die Lehrkraft kann jederzeit umsetzen (🔴/🔵) oder neu mischen. Kinder können einem Spieler aus dem anderen Team einen Tausch anbieten – getauscht wird nur, wenn er zustimmt.
+  - Spielende: nach Spielzeit (Minuten) oder bei Torzahl. Unentschieden nach Ablauf → Golden Goal.
+  - Ball: Berühren = Ball nehmen (klebt vor dem Fahrzeug, Ballträger 10 % langsamer). Schuss in Fahrtrichtung, Stärke durch Halten (PC: Leertaste, Maus: Mausrad, Touch: ⚽-Knopf; voll nach 1,2 s). 2 s Kontakt mit dem Ballträger = Ball erobert.
+  - Fähigkeiten (alle haben sie, mit Abklingzeit; PC zusätzlich Tasten 1/2/3): ⚡ Boost 3 s (8 s) · 🚀 Rakete fliegt geradeaus, trifft nur Gegner, 1 s Schleudern, Ballträger verliert den Ball (10 s) · 🛡️ Schild 3 s: Gegner werden weggeschubst, Berühren des Ballträgers erobert sofort den Ball, als Ballträger immun gegen Ballverlust und Raketen (12 s).
+  - Mitspieler berühren sich nicht, Gegner prallen leicht ab. Lehrkraft: ⚽ + / − Ball (Meldung an alle); nach jedem Tor wieder genau ein Ball.
+- **🏟️ Übungsplatz** – gemeinsam frei fahren, alle Item-Sorten (erscheinen nach 2 s wieder), Pylonen-Slalom und drei Übungsautos als Ziele. Beenden führt direkt zurück zur Lobby. Zusätzlich kann jedes Kind in der Lobby „Solange üben“ wählen (nur im eigenen Browser) – beim Start geht es automatisch ins Spiel.
+
+## Strecken
+Kurz (~0,9 km) · Mittel (~1,3 km) · Lang (~2,5 km) · Kurvig: Ecken & Schikanen (~1,1 km) · Kurven-Marathon (~2 km).
+Definiert in `public/src/shared/config.mjs` (`COURSES`: Startstraße zuerst, dann die Straßen, die der Kurs befahren muss). Prüfen: `COURSE_ID=kurven npm run check` (ein Bot fährt Testrunden).
+Checkpoints müssen in Reihenfolge durchfahren werden; bis zu zwei verpasste Checkpoints werden verziehen, die Ziellinie nie. Abzweigende Nebenstraßen, die irgendwohin führen, sind nach spätestens 60 m mit PUG-Hindernissen gesperrt (mind. 14 m von der Kreuzung entfernt); reine Sackgassen bleiben offen. Fuß-, Rad- und Feldwege sind nur Deko (befahrbar wie Wiese, also langsam). **Wer eine Absperrung berührt, öffnet sie für 3 s für alle anderen** (blinkt durchsichtig) – die Verfolger können dann überholen.
+
+## Steuerung (in der Lobby wählbar)
+- **PC, Pfeiltasten:** ↑ Gas · ↓ Bremse, dann rückwärts · ← → Lenken · Leertaste Item. Alle anderen Tasten haben keine Funktion. ↺-Knopf oben rechts: zurück zum letzten Checkpoint.
+- **PC, Maus:** Das Fahrzeug lenkt zum Mauszeiger · linke Taste Gas · rechte Taste Bremse/rückwärts · Mausrad-Klick Item (Pfeiltasten gehen zusätzlich).
+- **Handy/iPad:** Tasten (◀ ▶ + Gas/Bremse) · Pfeilblock wie auf der Tastatur + großer Item-Knopf · Lenkrad + Gas/Bremse · Finger (Fahrzeug fährt zum Finger, je weiter weg desto schneller; Finger kurz hinter dem Fahrzeug = rückwärts). „Seiten tauschen“ spiegelt die Anordnung. Querformat empfohlen.
+- Touch-Zustand wird bei jeder Berührung aus allen aufliegenden Fingern neu berechnet: nichts bleibt hängen, kein Browser-Zoom im Spiel.
+- **Strecke:** durchgezogene gelbe Linie mit kleinen Richtungswinkeln, ein kleiner Pfeil nach jeder Kreuzung; die Minikarte dreht sich mit und zeigt Richtungspfeile.
+
+## Items und Ausgleich
+- Blasen am Fahrbahnrand (eingesammelte erscheinen nach 5 s wieder): ⚡ Boost (3 s) · 🐏 Rammbock (3 s andere wegschieben, selbst nicht schiebbar) · 🚀 Rakete (zielsuchend auf den nächsten Fahrer vor dir, 1 s betäubt; niemand vor dir = Item bleibt) · 🌑 Sonnenfinsternis (nur eine Box auf der Strecke, immer am selben Ort, 10 s Wartezeit; Bildschirm aller anderen 0,5 s schwarz). Es gilt nur das zuletzt eingesammelte Item.
+- Ausgleich ab 15 s Rennzeit: die letzten ~20 % +30 % Tempo, die ersten drei (bei wenigen Spielern weniger) −10 %.
+- Zahlen: `public/src/shared/items.mjs`, Regeln: `server/room.mjs`.
+
+## Technik
+```
+server.mjs                Webseiten + WebSocket (/ws), Takt 15 Hz, max. 60 Nachrichten/s je Verbindung
+server/room.mjs           Lobby, Rennen, Positionsprüfung, Runden, Platzierung, Items, Lehrer-Effekte, Passwortschutz
+public/index.html         Spieler · public/host.html  Lehrkraft (Rennleitung + Tafelansicht)
+public/src/shared/        läuft im Browser und auf dem Server: Karte (world), Kurs (course), Physik/Runden (sim), Items, config
+public/src/client/        nur Browser: main, session (Netz-Sitzung), input (Tastatur/Touch/Lenkrad), render, podium, audio
+scripts/                  fetch-map (OSM holen), check-course (Bot-Test), make-demo-map
+test/                     npm test: Kollision, Raum mit 20 Spielern, Items, Lehrer-Effekte, Ausgleich, Rundenzählung, Gesamtwertung/Startaufstellung/Nachjoinen
+```
+- Jeder Browser simuliert sein eigenes Fahrzeug und meldet ~20×/s die Position. Der Server prüft Sprünge, zählt Checkpoints/Runden und bestimmt die Platzierung. Fahrzeuge kollidieren nicht miteinander.
+- **Online (Render):** Blueprint `render.yaml`, Umgebungsvariable `HOST_PASSWORD` im Render-Dashboard setzen (ein schwer zu erratendes Passwort; nach 10 Fehlversuchen ist die Anmeldung 30 s gesperrt). Jeder Push auf `main` wird automatisch veröffentlicht.
+- **GitHub Pages** (Action „Karte laden und Spiel veröffentlichen“): nur Einzelspieler `/?solo` (optional `&course=kurven`). Beim manuellen Start holt die Action neue OSM-Daten.
+- **Lokal:** `npm install && npm start` → `http://localhost:8080` (ohne `HOST_PASSWORD` wird ein Zufallspasswort ausgegeben).
+- `netcheck.html` prüft, ob WebSocket im Schulnetz funktioniert.
+
+## Datenschutz und Rechte
+- Spielernamen und Gesamtwertung liegen nur im Arbeitsspeicher des Servers (keine Datenbank; nach einem Neustart oder Einschlafen des Servers ist die Gesamtwertung weg). Im Browser wird nur eine zufällige Kennung gespeichert, damit man nach dem Schließen sein Fahrzeug zurückbekommt. Trotzdem besser Vornamen oder Spitznamen verwenden.
+- Logo: Peter-Ustinov-Gesamtschule. Porträtfoto: Nutzungsrecht vor der Veröffentlichung klären (Quelle/Lizenz). Sprechblase: augenzwinkernder Spielgruß, als „kein echtes Zitat“ gekennzeichnet (`public/src/client/ustinov.mjs`).
+- Kartendaten © OpenStreetMap-Mitwirkende (ODbL).
+
+
+## Orte auf der Strecke (`public/places.json`)
+Liste mit `name`, `typ`, `lat`, `lon`, `strasse`, `sicher`. Typen und Wirkung:
+- `zebrastreifen`: Tempo 50 % im Umkreis von 10 m, Schulkinder queren alle 14 s (Berührung = 1 s betäubt).
+- `grundschule`, `kindergarten`: Kinder queren die Fahrbahn (mind. 35 m Abstand zwischen zwei Übergängen).
+- `baecker`: Boost-Box 🥐, `kiosk`: Raketen-Box 🍬 (nicht im Startbereich).
+- `kirche`, `haltestelle`: nur Markierung auf der Karte.
+Es zählen nur Orte höchstens 26 m neben der gewählten Strecke. In den ersten 8 s des Rennens wirken die Orte nicht. Die Kinder laufen nach Rennzeit; jeder Browser berechnet sie selbst (leichte Abweichungen zwischen Geräten möglich).
+
+
+## Team-Rennen und Fußball (Ergänzung)
+- **Team-Rennen:** In der Rennleitung unter „Rennen“ ankreuzen. Rot gegen Blau (Einteilung zufällig, selbst gewählt oder durch die Lehrkraft). Jede Person im Ziel bringt ihrem Team 1 Punkt, die ersten 3 im Ziel je 2 Punkte. Die Siegerehrung zeigt die Teamwertung und den Gesamtstand über mehrere Team-Rennen (wird mit „Gesamtwertung zurücksetzen“ gelöscht).
+- **Fußball:** Spielfeld 220 × 136 m, Tore 30 m breit. Die Aufstellung wird bei jedem Anstoß neu ausgelost (beide Teams gespiegelt aus denselben Plätzen). In den ersten 5 s nach jedem Anstoß zählt kein Tor (Ball springt aus dem Tor zurück, Anzeige „🔒 Tore zählen erst in x s“).
