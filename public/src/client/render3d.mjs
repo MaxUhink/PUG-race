@@ -436,6 +436,38 @@ export function createRenderer3D(canvas, world, course) {
       const cb = board(4.0, 1.0, CV[k]); cb.position.y = 1.7; cg.add(cb); pole(cg, -1.6, 1.3); pole(cg, 1.6, 1.3);
       cg.position.set(ap.x - ap.ty * out * (ap.hw + 2.5), 0, ap.y + ap.tx * out * (ap.hw + 2.5)); cg.rotation.y = Math.atan2(-q.tx, -q.ty); scene.add(cg);
     }
+    // Straßennamen: dezent auf die Fahrbahn gemalt (wichtige Straßen und alle Straßen der Strecke) und ein Namensschild nach dem Einbiegen
+    const routeNames = new Set(course.info?.streetsDriven || []), nameTex = new Map(), nameMat = new Map();
+    const textTex = (text, sign) => {
+      const k = (sign ? 's|' : 'r|') + text; if (nameTex.has(k)) return nameTex.get(k);
+      const cv = document.createElement('canvas'), g = cv.getContext('2d'), font = 'bold 56px system-ui, Arial'; g.font = font;
+      const w = Math.ceil(g.measureText(text).width) + (sign ? 44 : 16), h = sign ? 84 : 72; cv.width = w; cv.height = h;
+      g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle';
+      if (sign) { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.strokeStyle = '#111'; g.lineWidth = 5; g.strokeRect(6, 6, w - 12, h - 12); g.fillStyle = '#111'; g.fillText(text, w / 2, h / 2 + 3); }
+      else { g.fillStyle = '#fff'; g.fillText(text, w / 2, h / 2 + 3); }
+      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+      const r = { t, ar: w / h }; nameTex.set(k, r); return r;
+    };
+    for (const l of world.labels || []) {
+      if (!l.imp && !routeNames.has(l.text)) continue;
+      const { t, ar } = textTex(l.text, false), h = l.size * 0.95;
+      if (!nameMat.has(l.text)) nameMat.set(l.text, new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: 0.45, depthWrite: false }));
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(h * ar, h), nameMat.get(l.text));
+      m.rotation.set(-Math.PI / 2, -l.ang, 0, 'YXZ'); m.position.set(l.x, 0.125, l.y); m.renderOrder = 1; scene.add(m);
+    }
+    {
+      const segs = course.route.segs; let prev = null;
+      for (let i = 0; i < segs.length; i++) {
+        const nm = segs[i].name; if (!nm || nm === prev) continue;
+        let run = 0; for (let j = i; j < segs.length && (segs[j].name === nm || !segs[j].name); j++) run += segs[j].len;
+        prev = nm; if (run < 40) continue;                                // nur bei längeren Abschnitten, nicht an jeder Kreuzung
+        const p = course.route.pointAt(segs[i].s0 + Math.min(12, segs[i].len * 0.6)), rx = -p.ty, ry = p.tx, { t, ar } = textTex(nm, true), gs = new THREE.Group();
+        const b = board(0.6 * ar, 0.6, t); b.position.y = 2.45; gs.add(b); pole(gs, 0, 2.2);
+        gs.position.set(p.x + rx * (p.hw + 1.9), 0, p.y + ry * (p.hw + 1.9)); gs.rotation.y = Math.atan2(-p.tx, -p.ty); scene.add(gs);
+      }
+    }
+    // Schleichwege: wie ein Fußweg, nur etwas breiter (unauffällig)
+    if (course.shortcuts?.length) { const bk = new Bucket(); for (const c of course.shortcuts) ribbon(bk, c.pts, 1.25, 0.035); scene.add(bk.mesh(flatMat('#c2b6a2', 1), true)); }
     // PUG-Logos auf der Strecke (Hindernisse): runde Logo-Scheibe auf Pfosten, quer zur Fahrtrichtung; nach Berührung 3 s blass/durchfahrbar
     const pcv = document.createElement('canvas'); pcv.width = pcv.height = 256; const pctx = pcv.getContext('2d');
     const pugDisc = im => { pctx.fillStyle = '#d32f2f'; pctx.beginPath(); pctx.arc(128, 128, 128, 0, 7); pctx.fill(); pctx.fillStyle = '#fff'; pctx.beginPath(); pctx.arc(128, 128, 114, 0, 7); pctx.fill(); if (im) { pctx.save(); pctx.translate(128, 128); pctx.rotate(-Math.PI / 2); pctx.drawImage(im, -100, -100, 200, 200); pctx.restore(); } };   // gedreht, damit „PUG“ auf der Zylinder-Deckfläche waagerecht steht

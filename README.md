@@ -94,3 +94,12 @@ Es zählen nur Orte höchstens 26 m neben der gewählten Strecke. In den ersten 
 ## Team-Rennen und Fußball (Ergänzung)
 - **Team-Rennen:** In der Rennleitung unter „Rennen“ ankreuzen. Rot gegen Blau (Einteilung zufällig, selbst gewählt oder durch die Lehrkraft). Jede Person im Ziel bringt ihrem Team 1 Punkt, die ersten 3 im Ziel je 2 Punkte. Die Siegerehrung zeigt die Teamwertung und den Gesamtstand über mehrere Team-Rennen (wird mit „Gesamtwertung zurücksetzen“ gelöscht).
 - **Fußball:** Spielfeld 220 × 136 m, Tore 30 m breit. Die Aufstellung wird bei jedem Anstoß neu ausgelost (beide Teams gespiegelt aus denselben Plätzen). In den ersten 5 s nach jedem Anstoß zählt kein Tor (Ball springt aus dem Tor zurück, Anzeige „🔒 Tore zählen erst in x s“).
+
+## Änderungen nach dem Klassentest (Dezember 2026)
+
+- Tempo wieder höher: 27 m/s (97 km/h) statt 23; Zeitlimit ca. 41 s pro km.
+- Wände nicht mehr „klebrig“: Wandreibung nur einmal pro Schritt, mehr Abprall, kräftigerer Rückwärtsgang (22 m/s², bis 14 m/s), langsam besser lenkbar.
+- Boost zündet sofort beim Drücken (wartet nicht auf den Server) und gibt einen spürbaren Schub nach vorn.
+- Beitreten robuster: Verbindung wird nie aufgegeben, Klick ohne Antwort baut die Verbindung nach 5 s neu auf, doppelter Klick schadet nicht, Kennung pro Browser-Tab.
+- Schleichwege: höchstens 2 pro Strecke (echte Fußwege oder Trampelpfade über freie Fläche), sparen 25–100 m, gezeichnet wie ein etwas breiterer Fußweg. Derzeit: mittel 1, lang 2, sonst keiner.
+- Straßennamen: die 14 längsten Straßen plus alle Straßen der Strecke stehen dezent auf der Fahrbahn; in 3D zusätzlich ein Straßenschild nach dem Einbiegen.
