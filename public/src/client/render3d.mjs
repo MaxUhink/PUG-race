@@ -379,6 +379,7 @@ export function createRenderer3D(canvas, world, course) {
   const sun = new THREE.DirectionalLight('#fff6e8', 1.6); sun.position.set(-40, 80, -25); scene.add(sun, sun.target);
   sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 200 }); sun.shadow.bias = -0.0015;
   const camera = new THREE.PerspectiveCamera(70, 1, 0.5, 300);
+  const pugObjs = [];   // PUG-Logos auf der Strecke (Materialien für Durchfahrbar-Anzeige)
 
   // Strecke: Fahrlinie mit Pfeilen, Start/Ziel, Zebrastreifen
   const route = new Bucket(), chev = new Bucket(), zebra = new Bucket();
@@ -435,14 +436,21 @@ export function createRenderer3D(canvas, world, course) {
       const cb = board(4.0, 1.0, CV[k]); cb.position.y = 1.7; cg.add(cb); pole(cg, -1.6, 1.3); pole(cg, 1.6, 1.3);
       cg.position.set(ap.x - ap.ty * out * (ap.hw + 2.5), 0, ap.y + ap.tx * out * (ap.hw + 2.5)); cg.rotation.y = Math.atan2(-q.tx, -q.ty); scene.add(cg);
     }
-    // PUG-Ringe auf der Strecke (Hindernisse): aufrechter Ring in den sechs PUG-Farben auf einem Sockel
-    const PC = ['#e94e1b', '#2a9fd6', '#f4b400', '#8bb83a', '#b4318e', '#0097a7'].map(c2 => new THREE.MeshLambertMaterial({ color: c2 }));
-    const arcGeo = new THREE.TorusGeometry(1.05, 0.26, 8, 10, Math.PI / 3 - 0.06), baseGeo = new THREE.CylinderGeometry(1.25, 1.35, 0.35, 16), baseMat = new THREE.MeshLambertMaterial({ color: '#f5f5f5' });
+    // PUG-Logos auf der Strecke (Hindernisse): runde Logo-Scheibe auf Pfosten, quer zur Fahrtrichtung; nach Berührung 3 s blass/durchfahrbar
+    const pcv = document.createElement('canvas'); pcv.width = pcv.height = 256; const pctx = pcv.getContext('2d');
+    const pugDisc = im => { pctx.fillStyle = '#d32f2f'; pctx.beginPath(); pctx.arc(128, 128, 128, 0, 7); pctx.fill(); pctx.fillStyle = '#fff'; pctx.beginPath(); pctx.arc(128, 128, 114, 0, 7); pctx.fill(); if (im) { pctx.save(); pctx.translate(128, 128); pctx.rotate(-Math.PI / 2); pctx.drawImage(im, -100, -100, 200, 200); pctx.restore(); } };   // gedreht, damit „PUG“ auf der Zylinder-Deckfläche waagerecht steht
+    pugDisc(null); const pugTex = new THREE.CanvasTexture(pcv); pugTex.colorSpace = THREE.SRGBColorSpace;
+    { const im = new Image(); im.onload = () => { pugDisc(im); pugTex.needsUpdate = true; }; im.src = 'assets/pug-ring.png'; }   // weiße Scheibe mit rotem Rand und PUG-Logo
+    const discGeo = new THREE.CylinderGeometry(1, 1, 0.12, 32), postGeo = new THREE.CylinderGeometry(0.07, 0.07, 1, 6), baseGeo = new THREE.CylinderGeometry(1, 1.1, 0.25, 16);
     for (const pg of course.pugs || []) {
-      const g2 = new THREE.Group();
-      const base = new THREE.Mesh(baseGeo, baseMat); base.position.y = 0.17; g2.add(base);
-      for (let i = 0; i < 6; i++) { const arc = new THREE.Mesh(arcGeo, PC[i]); arc.rotation.z = i * Math.PI / 3; arc.position.y = 1.45; g2.add(arc); }
-      g2.position.set(pg.x, 0, pg.y); g2.scale.setScalar((pg.r || 1.25) / 1.25); g2.rotation.y = Math.atan2(-pg.tx, -pg.ty); g2.traverse(o => { if (o.isMesh) o.castShadow = true; }); g2.userData.pug = true; scene.add(g2);
+      const mats = { face: new THREE.MeshBasicMaterial({ map: pugTex, transparent: true }), rim: new THREE.MeshLambertMaterial({ color: '#d32f2f', transparent: true }), base: new THREE.MeshLambertMaterial({ color: '#f5f5f5', transparent: true }) };
+      const g2 = new THREE.Group(), r = pg.r || 1.2;
+      const base = new THREE.Mesh(baseGeo, mats.base); base.scale.set(r * 0.9, 1, r * 0.9); base.position.y = 0.12;
+      const post = new THREE.Mesh(postGeo, mats.rim); post.scale.y = 0.6; post.position.y = 0.5;
+      const disc = new THREE.Mesh(discGeo, [mats.rim, mats.face, mats.face]); disc.scale.set(r * 1.1, 1, r * 1.1); disc.rotation.x = Math.PI / 2; disc.position.y = 0.7 + r * 1.1;
+      g2.add(base, post, disc);
+      g2.position.set(pg.x, 0, pg.y); g2.rotation.y = Math.atan2(-pg.tx, -pg.ty); g2.traverse(o => { if (o.isMesh) o.castShadow = true; }); g2.userData.pug = true; scene.add(g2);
+      pugObjs.push({ i: pg.i, mats });
     }
   }
 
@@ -493,6 +501,9 @@ export function createRenderer3D(canvas, world, course) {
   const KC = ['#e53935', '#1e88e5', '#fdd835', '#43a047'].map(c => new THREE.MeshLambertMaterial({ color: c })), skin = new THREE.MeshLambertMaterial({ color: '#f2c9a0' });
   const kidPool = [], bodyGeo = new THREE.CylinderGeometry(0.28, 0.32, 0.9, 8), headGeo = new THREE.SphereGeometry(0.24, 10, 8);
   const kidFig = i => { const g = new THREE.Group(); const b = new THREE.Mesh(bodyGeo, KC[i % 4]); b.position.y = 0.55; const h = new THREE.Mesh(headGeo, skin); h.position.y = 1.25; g.add(b, h); g.castShadow = true; scene.add(g); return g; };
+  const SC = ['#8d99ae', '#7d6e63'].map(c => new THREE.MeshLambertMaterial({ color: c })), hair = new THREE.MeshLambertMaterial({ color: '#f0f0f0' }), cane = new THREE.MeshLambertMaterial({ color: '#5d4037' });
+  const caneGeo = new THREE.CylinderGeometry(0.035, 0.035, 1.0, 5), seniorPool = [];
+  const seniorFig = i => { const g = new THREE.Group(); const b = new THREE.Mesh(bodyGeo, SC[i % 2]); b.scale.set(1.15, 1.45, 1.15); b.position.y = 0.75; const h = new THREE.Mesh(headGeo, skin); h.position.y = 1.72; const hr = new THREE.Mesh(headGeo, hair); hr.scale.set(1.08, 0.6, 1.08); hr.position.y = 1.84; const c = new THREE.Mesh(caneGeo, cane); c.position.set(0.45, 0.5, 0.15); c.rotation.z = 0.15; g.add(b, h, hr, c); scene.add(g); return g; };
   const warn = []; const warnSprite = () => { const s = textSprite('⚠️', { size: 64, bg: null, h: 1.5 }); scene.add(s); return s; };
 
   // Item-Boxen, Raketen, Fahrzeuge
@@ -630,18 +641,20 @@ export function createRenderer3D(canvas, world, course) {
       const op = !open ? 1 : mineOpen ? 0.75 : 0.25 + 0.12 * Math.sin(now / 90);
       for (const m of mats) m.opacity = op;
     }
+    for (const po of pugObjs) { const op = session.me?.pugT?.[po.i] > 0 ? 0.3 : 1; if (po.mats.face.opacity !== op) for (const k in po.mats) po.mats[k].opacity = op; }
     // Kurvenpfeile: leicht wippend, ganz nah ausblenden (sonst fährt man „durch“ den Pfeil)
     for (const a of curveArrows) { const d = camera.position.distanceTo(a.m.position); a.m.visible = !view; a.m.material.opacity = Math.max(0, Math.min(1, (d - 7) / 10)); a.m.position.y = 5.2 + Math.sin(t * 2.5 + a.x) * 0.2; }
     // Schulkinder
-    { const clk = race?.time || 0; let n = 0, w = 0;
+    { const clk = race?.time || 0; let n = 0, ns = 0, w = 0;
       if (clk > KID.startAfter) for (const sp of course.places?.spots || []) {
         for (const k of kidsAt(sp, clk)) {
-          const f = kidPool[n] || (kidPool[n] = kidFig(n)); n++;
-          f.visible = true; f.position.set(k.x, k.walking ? Math.abs(Math.sin(clk * 9 + k.i)) * 0.12 : 0, k.y);
+          const f = k.senior ? (seniorPool[ns] || (seniorPool[ns] = seniorFig(ns))) : (kidPool[n] || (kidPool[n] = kidFig(n))); if (k.senior) ns++; else n++;
+          f.visible = true; f.position.set(k.x, k.walking ? Math.abs(Math.sin(clk * (k.senior ? 4 : 9) + k.i)) * (k.senior ? 0.05 : 0.12) : 0, k.y);
           if (!k.walking) { const s = warn[w] || (warn[w] = warnSprite()); w++; s.visible = true; s.position.set(k.x, 2.6, k.y); }
         }
       }
       for (let i = n; i < kidPool.length; i++) kidPool[i].visible = false;
+      for (let i = ns; i < seniorPool.length; i++) seniorPool[i].visible = false;
       for (let i = w; i < warn.length; i++) warn[i].visible = false;
     }
     // Item-Boxen
@@ -695,7 +708,7 @@ export function createRenderer3D(canvas, world, course) {
     }
     for (const [id, o] of cars) if (!seen.has(id)) { scene.remove(o.grp); cars.delete(id); }
     mine.visible = !view && !cockpit && !!me;
-    if (mine.visible) { mine.position.set(me.x, 0, me.y); const s = 1 + 0.08 * Math.sin(t * 5); mine.children[0].scale.set(s, s, 1); mine.children[1].position.y = 2.5 + Math.sin(t * 4) * 0.1; }
+    if (mine.visible) { mine.position.set(me.x, 0, me.y); const s = 1 + 0.08 * Math.sin(t * 5); mine.children[0].scale.set(s, s, 1); mine.children[1].position.y = 2.5 + Math.sin(t * 4) * 0.1; mine.children[1].visible = race?.phase === 'countdown'; }   // „DU“ nur im Countdown: verdeckt sonst Hindernisse direkt voraus
     for (const s of markSprites) { const d = camera.position.distanceTo(s.position); s.visible = d > 14 && d < 90; }
 
     gl.render(scene, camera);

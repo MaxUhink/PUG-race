@@ -14,7 +14,8 @@ Technik: Three.js (`public/vendor/three.module.js`, r170), 3D-Darstellung in `pu
 - **Neigungssteuerung** (Handy/Tablet, Lobby → Steuerung „Neigen“): Gerät wie ein Lenkrad drehen; die Haltung beim Rennstart gilt als „geradeaus“. iPhone/iPad fragen einmal nach dem Bewegungssensor.
 - **Einfache 2D-Ansicht** (Lobby-Häkchen) für langsame Geräte; stürzt die 3D-Grafik ab, schaltet das Spiel automatisch auf 2D um.
 - **Kurvenschilder:** Vor jeder Kurve (über ca. 23°) ein Vorwarnschild 45 m vorher am rechten Rand, eine rot-weiße Richtungstafel außen am Scheitel und ein schwebender Pfeil 14 m vorher.
-- **PUG-Ringe auf der Strecke:** Hindernisse auf einer Fahrbahnhälfte, abwechselnd links/rechts, Abstand ca. 110 m (wenig: 220 m, viel: 75 m); nicht in Kurven, an Checkpoints oder Zebrastreifen.
+- **PUG-Logos auf der Strecke:** runde Logo-Schilder (Radius 1,2 m) auf einer Fahrbahnhälfte, abwechselnd links/rechts, Abstand ca. 110 m (wenig: 220 m, viel: 75 m); nicht in Kurven, an Checkpoints oder Querungen. Nach der ersten Berührung prallt man ab, danach ist das Logo für einen selbst 3 s durchfahrbar (wird blass).
+- **Fußgänger:** Schulkinder (Zebrastreifen, Kita, Grundschule) und ältere Menschen (Kirche, Bäcker, langsamer, mit Gehstock) queren die Fahrbahn; Berührung = kurz anhalten und drehen. Das „DU“-Schild erscheint nur im Countdown, damit es nichts voraus verdeckt.
 - **Item-Boxen:** je Item eine eigene Farbe (⚡ gelb, 🚀 rot, 🌑 lila, 🐏 blau) für Würfel, Lichtsäule und Symbolschild; das Symbolschild wächst mit der Entfernung, damit es früh lesbar ist. Einsammel-Radius 3,6 m.
 - **Leistung:** Häuser und Bäume in 200-m-Kacheln, weit entfernte werden nicht gezeichnet; Server liefert Dateien komprimiert und nur bei Änderung.
 
