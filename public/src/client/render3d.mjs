@@ -442,7 +442,7 @@ export function createRenderer3D(canvas, world, course) {
       const g2 = new THREE.Group();
       const base = new THREE.Mesh(baseGeo, baseMat); base.position.y = 0.17; g2.add(base);
       for (let i = 0; i < 6; i++) { const arc = new THREE.Mesh(arcGeo, PC[i]); arc.rotation.z = i * Math.PI / 3; arc.position.y = 1.45; g2.add(arc); }
-      g2.position.set(pg.x, 0, pg.y); g2.rotation.y = Math.atan2(-pg.tx, -pg.ty); g2.traverse(o => { if (o.isMesh) o.castShadow = true; }); g2.userData.pug = true; scene.add(g2);
+      g2.position.set(pg.x, 0, pg.y); g2.scale.setScalar((pg.r || 1.25) / 1.25); g2.rotation.y = Math.atan2(-pg.tx, -pg.ty); g2.traverse(o => { if (o.isMesh) o.castShadow = true; }); g2.userData.pug = true; scene.add(g2);
     }
   }
 
@@ -496,17 +496,24 @@ export function createRenderer3D(canvas, world, course) {
   const warn = []; const warnSprite = () => { const s = textSprite('⚠️', { size: 64, bg: null, h: 1.5 }); scene.add(s); return s; };
 
   // Item-Boxen, Raketen, Fahrzeuge
-  const boxMeshes = new Map(), boxMat = new Map(), boxGeo = new THREE.BoxGeometry(2.3, 2.3, 2.3), beamGeo = new THREE.CylinderGeometry(0.5, 0.5, 14, 10, 1, true), beamMat = new THREE.MeshBasicMaterial({ color: '#fff3a0', transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide });
-  const iconMat = icon => {
-    if (!boxMat.has(icon)) {
-      const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d');
-      const gr = g.createLinearGradient(0, 0, 128, 128); gr.addColorStop(0, '#fff3a0'); gr.addColorStop(1, '#ff9f1a'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
-      g.strokeStyle = '#fff'; g.lineWidth = 10; g.strokeRect(5, 5, 118, 118);
-      g.font = '72px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(icon, 64, 70);
+  // Item-Boxen: Farbe je Item-Art (Würfel, Lichtsäule, Schild), großes Symbol-Schild immer zur Kamera gedreht
+  const boxMeshes = new Map(), boxRes = new Map(), boxGeo = new THREE.BoxGeometry(2.2, 2.2, 2.2), boxEdges = new THREE.EdgesGeometry(boxGeo), beamGeo = new THREE.CylinderGeometry(0.45, 0.45, 16, 10, 1, true);
+  const boxStyle = (icon, color) => {
+    const k = icon + color;
+    if (!boxRes.has(k)) {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 160; const g = cv.getContext('2d');
+      g.fillStyle = color; g.beginPath(); g.arc(80, 80, 78, 0, 7); g.fill();
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(80, 80, 62, 0, 7); g.fill();
+      g.font = '84px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(icon, 80, 88);
       const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
-      boxMat.set(icon, new THREE.MeshLambertMaterial({ map: t, transparent: true, opacity: 0.95, emissive: '#8a6000' }));
+      boxRes.set(k, {
+        sign: new THREE.SpriteMaterial({ map: t, depthWrite: false, transparent: true }),
+        cube: new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 0.55, transparent: true, opacity: 0.8 }),
+        edge: new THREE.LineBasicMaterial({ color: '#ffffff' }),
+        beam: new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide })
+      });
     }
-    return boxMat.get(icon);
+    return boxRes.get(k);
   };
   const rocketPool = [], rocketGeo = new THREE.ConeGeometry(0.35, 1.6, 8); rocketGeo.rotateZ(-Math.PI / 2);
   const rocketMat = new THREE.MeshLambertMaterial({ color: '#e0e0e0', emissive: '#ff6a00', emissiveIntensity: 0.4 });
@@ -640,11 +647,19 @@ export function createRenderer3D(canvas, world, course) {
     // Item-Boxen
     if (session.boxes) for (const b of session.boxes) {
       let m = boxMeshes.get(b.id);
-      if (!m) { m = new THREE.Mesh(boxGeo, iconMat(b.icon || ITEMS[b.type]?.icon || '?')); m.userData.beam = new THREE.Mesh(beamGeo, beamMat); boxMeshes.set(b.id, m); scene.add(m, m.userData.beam); }
-      m.visible = m.userData.beam.visible = !session.taken.has(b.id);
-      const pulse = 1 + Math.sin(t * 5 + b.id) * 0.08; m.scale.setScalar(pulse);
-      m.position.set(b.x, 2.0 + Math.sin(t * 3 + b.id) * 0.3, b.y); m.rotation.set(0.4, t * 1.5 + b.id, 0.3);
-      m.userData.beam.position.set(b.x, 7, b.y);         // Lichtsäule: Box schon von weitem zu sehen
+      if (!m) {
+        const st = boxStyle(b.icon || ITEMS[b.type]?.icon || '?', ITEMS[b.type]?.color || '#ffc400');
+        m = new THREE.Mesh(boxGeo, st.cube); m.add(new THREE.LineSegments(boxEdges, st.edge));
+        m.userData.beam = new THREE.Mesh(beamGeo, st.beam); m.userData.sign = new THREE.Sprite(st.sign); m.userData.sign.renderOrder = 4;
+        boxMeshes.set(b.id, m); scene.add(m, m.userData.beam, m.userData.sign);
+      }
+      const vis = !session.taken.has(b.id); m.visible = m.userData.beam.visible = m.userData.sign.visible = vis;
+      if (!vis) continue;
+      const bob = Math.sin(t * 3 + b.id) * 0.25;
+      m.position.set(b.x, 1.7 + bob, b.y); m.rotation.set(0.4, t * 1.5 + b.id, 0.3);
+      m.userData.beam.position.set(b.x, 8, b.y);         // Lichtsäule in Item-Farbe: schon von weitem zu sehen
+      const dist = Math.hypot(b.x - camera.position.x, b.y - camera.position.z), sz = Math.max(2.4, dist * 0.085) * (1 + Math.sin(t * 5 + b.id) * 0.06);
+      m.userData.sign.scale.set(sz, sz, 1); m.userData.sign.position.set(b.x, 3.2 + sz / 2 + bob, b.y);   // Symbol wächst mit Entfernung: früh lesbar
     }
     // Raketen
     { const rs = session.rockets ? [...session.rockets, ...(session.srk || [])] : [];
