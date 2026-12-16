@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { ITEMS } from '../shared/items.mjs';
 import { kidsAt, KID, PLACE_ICON } from '../shared/places.mjs';
 import { buildScenery } from './scenery.mjs';
+import { PHYS } from '../shared/config.mjs';
 import { footOnRoad } from '../shared/world.mjs';
 import { makeVehicle, animateVehicle } from './models3d.mjs';
 
@@ -393,6 +394,34 @@ export function createRenderer3D(canvas, world, course) {
   const trk = new THREE.Group(); scene.add(trk);
   trk.add(route.mesh(flatMat('#ffd54f', 5), true), chev.mesh(flatMat('#a87800', 6), true), zebra.mesh(flatMat('#ffffff', 5), true));
 
+  // Kurven: große, aufrechte Pfeile über der Fahrbahn kurz vor jeder Kurve (zeigen in die neue Richtung)
+  const curveArrows = [];
+  if (course.route.length > 0) {
+    const L = course.route.length, hAt = s2 => { const p = course.route.pointAt(((s2 % L) + L) % L); return Math.atan2(p.ty, p.tx); };
+    const turns = []; let best = null;
+    for (let s2 = 0; s2 < L; s2 += 2) {
+      const d = Math.atan2(Math.sin(hAt(s2 + 8) - hAt(s2 - 8)), Math.cos(hAt(s2 + 8) - hAt(s2 - 8)));
+      if (Math.abs(d) > 0.5) { if (!best || Math.abs(d) > Math.abs(best.d)) best = { s: s2, d }; }
+      else if (best) { turns.push(best); best = null; }
+    }
+    if (best) turns.push(best);
+    const tex = right => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d');
+      if (!right) { g.translate(128, 0); g.scale(-1, 1); }
+      g.lineJoin = 'round'; g.lineCap = 'round';
+      const path = () => { g.beginPath(); g.moveTo(40, 116); g.lineTo(40, 62); g.quadraticCurveTo(40, 40, 62, 40); g.lineTo(84, 40); };
+      g.strokeStyle = '#1b1b1b'; g.lineWidth = 30; path(); g.stroke(); g.strokeStyle = '#ffd54f'; g.lineWidth = 20; path(); g.stroke();
+      g.fillStyle = '#ffd54f'; g.strokeStyle = '#1b1b1b'; g.lineWidth = 5; g.beginPath(); g.moveTo(80, 14); g.lineTo(120, 40); g.lineTo(80, 66); g.closePath(); g.fill(); g.stroke();
+      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; };
+    const TX = { r: tex(true), l: tex(false) }, geo = new THREE.PlaneGeometry(3.4, 3.4);
+    for (const tn of turns) {
+      const p = course.route.pointAt(((tn.s - 12) % L + L) % L);
+      if (curveArrows.some(a => Math.hypot(a.x - p.x, a.y - p.y) < 20)) continue;
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: TX[tn.d > 0 ? 'r' : 'l'], transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+      m.position.set(p.x, 5.2, p.y); m.rotation.y = Math.atan2(-p.tx, -p.ty); m.renderOrder = 4; scene.add(m);
+      curveArrows.push({ m, x: p.x, y: p.y });
+    }
+  }
+
   // Start/Ziel: Schachbrett am Boden + Torbogen mit Banner
   const g0 = course.gates[0];
   if (g0) {
@@ -539,7 +568,7 @@ export function createRenderer3D(canvas, world, course) {
         camera.lookAt(me.x + hx * 20, eye - 0.6, me.y + hz * 20);
         camera.fov += ((boost ? 84 : 75) - camera.fov) * (1 - Math.exp(-dt * 5));
       } else {
-        const ar = !!world.arena, dist = (ar ? 12 : 7.5) + Math.min(sp / 31, 1) * 2.5, ht = (ar ? 7.5 : 3.3) + Math.min(sp / 31, 1) * 0.6;   // Stadion: höher und weiter weg = mehr Überblick
+        const ar = !!world.arena, dist = (ar ? 12 : 7.5) + Math.min(sp / PHYS.maxSpeed, 1) * 2.5, ht = (ar ? 7.5 : 3.3) + Math.min(sp / PHYS.maxSpeed, 1) * 0.6;   // Stadion: höher und weiter weg = mehr Überblick
         const tx = me.x - fx * dist, tz = me.y - fz * dist;
         if (!cam.posInit) { cam.pos.set(tx, ht, tz); cam.posInit = true; }
         const k = 1 - Math.exp(-dt * 10); cam.pos.x += (tx - cam.pos.x) * k; cam.pos.z += (tz - cam.pos.z) * k; cam.pos.y += (ht - cam.pos.y) * k;
@@ -570,6 +599,8 @@ export function createRenderer3D(canvas, world, course) {
       const op = !open ? 1 : mineOpen ? 0.75 : 0.25 + 0.12 * Math.sin(now / 90);
       for (const m of mats) m.opacity = op;
     }
+    // Kurvenpfeile: leicht wippend, ganz nah ausblenden (sonst fährt man „durch“ den Pfeil)
+    for (const a of curveArrows) { const d = camera.position.distanceTo(a.m.position); a.m.visible = !view; a.m.material.opacity = Math.max(0, Math.min(1, (d - 7) / 10)); a.m.position.y = 5.2 + Math.sin(t * 2.5 + a.x) * 0.2; }
     // Schulkinder
     { const clk = race?.time || 0; let n = 0, w = 0;
       if (clk > KID.startAfter) for (const sp of course.places?.spots || []) {
