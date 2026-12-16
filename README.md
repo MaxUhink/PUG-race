@@ -6,6 +6,8 @@ Eigenständige 3D-Version des Ustinov-Rennens (Mehrspieler-Rennspiel im Browser 
 
 Technik: Three.js (`public/vendor/three.module.js`, r170), 3D-Darstellung in `public/src/client/render3d.mjs` und `models3d.mjs`. Spiellogik, Server, Lobby und Rennleitung sind aus dem 2D-Spiel übernommen.
 
+**Echte Gebäude:** `public/buildings3d.json` enthält das 3D-Gebäudemodell LoD2 (echte Höhen und Dachformen) und Dachfarben aus dem Luftbild, beides von Geobasis NRW unter der Datenlizenz Deutschland – Zero – Version 2.0. Neu laden: GitHub → Actions → „3D-Gebäude laden“ → Run workflow (Skript `scripts/fetch-buildings.mjs`). Fassaden gibt es nicht als offene Daten: Putz, Klinker und Garagen werden als Typen gezeichnet (zufällig verteilt, Schulgebäude orange). Gebäude ohne LoD2-Daten werden wie bisher aus OpenStreetMap geschätzt. Gefahren und gestoßen wird weiter an den OSM-Grundrissen.
+
 Render: eigener Dienst `ustinov-rennen-3d` (Blueprint `render.yaml`), eigenes `HOST_PASSWORD` setzen.
 
 ---

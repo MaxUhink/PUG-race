@@ -35,7 +35,7 @@ async function boot() {
   $('err').onclick = () => $('err').classList.add('hidden');
   if (note) { fail(note); setTimeout(() => $('err').classList.add('hidden'), 8000); }
   if (world.synthetic) { const d = $('demo'); d.textContent = 'DEMO-KARTE (synthetisch, keine echten OSM-Daten)'; d.classList.remove('hidden'); }
-  $('src').textContent = 'Karte: ' + source;
+  $('src').textContent = 'Karte: © OpenStreetMap-Mitwirkende' + (state.map?.b3d ? ' · Gebäude und Dachfarben: Geobasis NRW' : '');
   state.readInput = createInput(a => {         // Tastatur: nur Pfeiltasten + Leertaste (Item); ↺-Knopf für Zurücksetzen
     if (a === 'respawn') state.session?.respawn();
     if (a === 'item') state.session?.useItem?.();

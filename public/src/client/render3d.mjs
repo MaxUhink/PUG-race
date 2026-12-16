@@ -107,7 +107,7 @@ function facadeTex(kind) {
   return t;
 }
 const PLASTER = ['#f4efe6', '#efe6d2', '#e9e2d6', '#f2e6c9', '#ddd8d0', '#f6f2ea'].map(c => new THREE.Color(c));
-const BRICKC = ['#a8523a', '#9a4632', '#b86a4b', '#8a3f2e', '#c9a36b'].map(c => new THREE.Color(c));
+const BRICKC = ['#9c5a45', '#8f5444', '#a8735c', '#7f4a3c', '#bfa07a', '#a99886'].map(c => new THREE.Color(c));
 function buildLod2(world, grp) {
   const D = world.map.b3d, s = 1 / (D.scale || 10), roof = new Bucket(), walls = { plaster: new Bucket(), brick: new Bucket(), plain: new Bucket() };
   const feet = [], grid = new Map(), G = 25, key = (i, j) => i + ':' + j;
@@ -121,7 +121,7 @@ function buildLod2(world, grp) {
     if (rings.length) { const fi = feet.push(rings) - 1; for (let i = Math.floor(x0 / G); i <= Math.floor(x1 / G); i++) for (let j = Math.floor(y0 / G); j <= Math.floor(y1 / G); j++) { const k = key(i, j); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(fi); } }
     const h = hash(Math.round(x0 * 7), Math.round(y0 * 7));
     const sc = schoolC.find(q => rings.some(r => inPoly(q.c[0], q.c[1], r)));
-    const kind = zmax < 3.6 ? 'plain' : sc ? 'plaster' : h < 0.58 ? 'plaster' : 'brick';
+    const kind = zmax < 3.6 ? 'plain' : sc ? 'plaster' : h < 0.7 ? 'plaster' : 'brick';
     const wallC = sc ? new THREE.Color(sc.main ? '#f0a060' : '#f5cfa6') : kind === 'brick' ? BRICKC[Math.floor(hash(Math.round(y0), 3) * BRICKC.length)] : PLASTER[Math.floor(hash(Math.round(x0), 5) * PLASTER.length)];
     const roofC = b.c ? new THREE.Color().setRGB(b.c[0] / 255, b.c[1] / 255, b.c[2] / 255, THREE.SRGBColorSpace) : ROOF[Math.floor(h * ROOF.length)];
     for (const f of b.f) {
