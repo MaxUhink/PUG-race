@@ -2,7 +2,7 @@
 
 Eigenständige 3D-Version des Ustinov-Rennens (Mehrspieler-Rennspiel im Browser auf dem echten Straßennetz um die Peter-Ustinov-Gesamtschule Monheim). Das 2D-Spiel liegt unverändert im Repository `ustinov-race`.
 
-**Stand: Ausbaustufe 1 (Prototyp).** Rennen in 3D mit Verfolgerkamera (👀) und Cockpit (🎥, Knopf oben in der Mitte), 3D-Häuser, Bäume, Fahrlinie, nächster Checkpoint als grüner Bogen, Item-Boxen, Raketen, PUG-Ring-Hindernisse, Schulkinder am Zebrastreifen, alle 8 Fahrzeuge als Low-Poly-Modelle, automatische Grafikstufen. Noch in 2D: Fußball-Stadion, Übungsplatz und die Tafelansicht der Rennleitung. Geräte ohne WebGL spielen automatisch in 2D.
+**Stand: Ausbaustufe 2 (vollständiges Rennen).** Rennen in 3D mit Verfolgerkamera (👀) und Cockpit (🎥, Knopf oben in der Mitte), Anflug der Kamera im Countdown, 3D-Häuser, Bäume, Fahrlinie, nächster Checkpoint als grüner Bogen, Item-Boxen, Raketen mit Rauchspur, Boost-Flammen, Betäubungs-Sterne, PUG-Ring-Hindernisse, Schulkinder am Zebrastreifen, Ortsschilder, alle 8 Fahrzeuge als Low-Poly-Modelle, 3D-Siegerpodest, Tafelansicht der Rennleitung in 3D (Kamera kreist über der Strecke), automatische Grafikstufen. Noch in 2D: Fußball-Stadion und Übungsplatz (Ausbaustufe 3). Geräte ohne WebGL spielen automatisch in 2D.
 
 Technik: Three.js (`public/vendor/three.module.js`, r170), 3D-Darstellung in `public/src/client/render3d.mjs` und `models3d.mjs`. Spiellogik, Server, Lobby und Rennleitung sind aus dem 2D-Spiel übernommen.
 

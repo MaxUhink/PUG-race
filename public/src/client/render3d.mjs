@@ -81,7 +81,7 @@ function textSprite(text, { size = 48, color = '#fff', bg = 'rgba(0,0,0,.55)', h
   g.lineWidth = size / 8; g.strokeStyle = 'rgba(0,0,0,.8)'; g.strokeText(text, w / 2, cv.height / 2 + 2); g.fillStyle = color; g.fillText(text, w / 2, cv.height / 2 + 2);
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
-  sp.scale.set(h * cv.width / cv.height, h, 1); sp.renderOrder = 5;
+  sp.scale.set(h * cv.width / cv.height, h, 1); sp.renderOrder = 5; sp.userData.w = h * cv.width / cv.height / h * 1.1;
   return sp;
 }
 
@@ -296,6 +296,11 @@ export function createRenderer3D(canvas, world, course) {
   const cars = new Map();
   const shieldMat = new THREE.MeshBasicMaterial({ color: '#ffc107', transparent: true, opacity: 0.25, depthWrite: false });
   const shieldGeo = new THREE.SphereGeometry(2.6, 16, 10);
+  const flameGeo = new THREE.ConeGeometry(0.45, 1.8, 10); flameGeo.rotateZ(Math.PI / 2);
+  const flameMat = new THREE.MeshBasicMaterial({ color: '#ff9800', transparent: true, opacity: 0.85 });
+  // Rauch hinter Raketen
+  const puffGeo = new THREE.SphereGeometry(0.45, 8, 6), puffs = [];
+  const puff = (x, z) => { let p = puffs.find(q => !q.visible); if (!p) { if (puffs.length > 160) return; p = new THREE.Mesh(puffGeo, new THREE.MeshBasicMaterial({ color: '#dddddd', transparent: true, depthWrite: false })); puffs.push(p); scene.add(p); } p.visible = true; p.userData.age = 0; p.position.set(x, 1.0, z); };
   const mine = new THREE.Group(); {               // eigenes Fahrzeug: gelber Leuchtring + „DU“
     const ring = new THREE.Mesh(new THREE.RingGeometry(2.7, 3.0, 40), new THREE.MeshBasicMaterial({ color: '#ffeb3b', transparent: true, opacity: 0.7, depthWrite: false, side: THREE.DoubleSide }));
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.16; mine.add(ring);
@@ -311,7 +316,9 @@ export function createRenderer3D(canvas, world, course) {
       const grp = new THREE.Group(), body = makeVehicle(c.kind || 'auto', c.color || '#1e88e5'); grp.add(body);
       const shield = new THREE.Mesh(shieldGeo, shieldMat); shield.visible = false; shield.position.y = 1; grp.add(shield);
       let label = null; if (!mineCar && c.name) { label = textSprite(c.name, { size: 44, h: 1.1 }); label.position.y = 3.3; grp.add(label); }
-      scene.add(grp); o = { grp, body, shield, label, key, name: c.name };
+      const flame = new THREE.Mesh(flameGeo, flameMat); flame.position.set(-2.5, 0.6, 0); flame.visible = false; grp.add(flame);
+      const stars = textSprite('💫', { size: 64, bg: null, h: 1.2 }); stars.position.y = 2.6; stars.visible = false; grp.add(stars);
+      scene.add(grp); o = { grp, body, shield, label, key, name: c.name, flame, stars };
       cars.set(c.id, o);
     }
     return o;
@@ -332,14 +339,19 @@ export function createRenderer3D(canvas, world, course) {
     if (!view) adapt();
     resize();
     const now = performance.now(), dt = Math.min(0.1, (now - lastT) / 1000), t = now / 1000; lastT = now;
-    const L = LV[Q.lvl]; scene.fog.near = L.far * 0.55; scene.fog.far = L.far; camera.far = L.far + 20;
+    const L = LV[Q.lvl]; if (view) { scene.fog.near = 1e4; scene.fog.far = 2e4; camera.far = 4000; } else { scene.fog.near = L.far * 0.55; scene.fog.far = L.far; camera.far = L.far + 20; }   // Übersicht/Tafel: kein Nebel
     st.treeGrp.visible = L.trees; gl.shadowMap.enabled = L.shadows; sun.castShadow = L.shadows;
     if (st.grp.parent !== scene) scene.add(st.grp);
     const me = session.me, race = session.race;
 
     // Kamera
     let cockpit = false;
-    if (view) {
+    if (view && view.bb) {           // Tafel: Kamera kreist langsam schräg über der ganzen Strecke
+      const [x0, y0, x1, y1] = view.bb, cx = (x0 + x1) / 2, cz = (y0 + y1) / 2, ext = Math.max(x1 - x0, y1 - y0) * 0.5;
+      const a = t * 0.04, hgt = ext * 1.5, off = ext * 0.75;
+      camera.fov = 50; camera.position.set(cx + Math.cos(a) * off, hgt, cz + Math.sin(a) * off); camera.lookAt(cx, 0, cz);
+      cam.a = 0;
+    } else if (view) {
       const hgt = Math.max(60, innerHeight / view.ppm * 0.75);
       camera.fov = 55; camera.position.set(view.x, hgt, view.y + hgt * 0.55); camera.lookAt(view.x, 0, view.y);
       cam.a = 0;
@@ -359,6 +371,11 @@ export function createRenderer3D(canvas, world, course) {
         const tx = me.x - fx * dist, tz = me.y - fz * dist;
         if (!cam.posInit) { cam.pos.set(tx, ht, tz); cam.posInit = true; }
         const k = 1 - Math.exp(-dt * 10); cam.pos.x += (tx - cam.pos.x) * k; cam.pos.z += (tz - cam.pos.z) * k; cam.pos.y += (ht - cam.pos.y) * k;
+        if (race.phase === 'countdown') {           // Anflug: von hoch hinten zur Verfolgerkamera
+          const u = Math.max(0, Math.min(1, 1 - race.countdown / Math.max(1, course.countdown || 3))), e = u * u * (3 - 2 * u);
+          const hx = me.x - fx * 55, hz = me.y - fz * 55;
+          cam.pos.set(hx + (tx - hx) * e, 38 + (ht - 38) * e, hz + (tz - hz) * e);
+        }
         camera.position.copy(cam.pos); camera.lookAt(me.x + fx * 6, 1.0, me.y + fz * 6);
         camera.fov += ((boost ? 80 : 70) - camera.fov) * (1 - Math.exp(-dt * 5));
       }
@@ -401,6 +418,8 @@ export function createRenderer3D(canvas, world, course) {
     }
     // Raketen
     { const rs = session.rockets ? [...session.rockets, ...(session.srk || [])] : [];
+      for (const p of puffs) if (p.visible) { p.userData.age += dt; const a = p.userData.age; p.material.opacity = Math.max(0, 0.6 - a * 0.75); p.scale.setScalar(1 + a * 2.5); p.position.y += dt * 0.6; if (a > 0.8) p.visible = false; }
+      rs.forEach(r => puff(r[0] - Math.cos(r[2]) * 1.2, r[1] - Math.sin(r[2]) * 1.2));
       rs.forEach((r, i) => { let m = rocketPool[i]; if (!m) { m = rocketPool[i] = new THREE.Mesh(rocketGeo, rocketMat); scene.add(m); } m.visible = true; m.position.set(r[0], 1.0, r[1]); m.rotation.y = -r[2]; });
       for (let i = rs.length; i < rocketPool.length; i++) rocketPool[i].visible = false; }
     // Fahrzeuge
@@ -409,10 +428,13 @@ export function createRenderer3D(canvas, world, course) {
       const isMe = c === me; seen.add(c.id);
       const o = carObj(c, isMe);
       o.grp.position.set(c.x, 0, c.y); o.grp.rotation.y = -c.heading;
-      if (c.stunT > 0 || (c.flags & 1)) o.body.rotation.y = t * 12; else o.body.rotation.y = 0;
+      const stunned = c.stunT > 0 || (c.flags & 1); o.body.rotation.y = stunned ? t * 12 : 0;
+      o.stars.visible = !!stunned && !(isMe && cockpit); if (o.stars.visible) o.stars.position.y = 2.6 + Math.sin(t * 8) * 0.15;
+      const boosting = c.boostT > 0 || (c.flags & 2); o.flame.visible = !!boosting && !(isMe && cockpit);
+      if (o.flame.visible) { const f = 0.8 + Math.random() * 0.5; o.flame.scale.set(f, 1, 1); }
       o.body.visible = !(isMe && cockpit);
       o.shield.visible = !!((c.flags & 8) || (isMe && c.ramT > 0)) && !(isMe && cockpit);
-      if (o.label) { const d = camera.position.distanceTo(o.grp.position); o.label.visible = d < 70; }
+      if (o.label) { const d = camera.position.distanceTo(o.grp.position); if (view) { o.label.visible = true; const k = Math.max(1, d / 30); o.label.scale.set(o.label.userData.w * k, 1.1 * k, 1); o.label.position.y = 3.3 * Math.min(k, 4); } else o.label.visible = d < 70; }
       animateVehicle(o.body, c.kind, t, Math.hypot(c.vx || 0, c.vy || 0));
     }
     for (const [id, o] of cars) if (!seen.has(id)) { scene.remove(o.grp); cars.delete(id); }

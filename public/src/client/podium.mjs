@@ -21,14 +21,21 @@ export function showPodium(root, res, myId, extra = '', onReveal = () => {}) {
     ${tr ? `<div class="card show" style="margin-bottom:10px">${teamBox}</div>` : ''}${fin.length ? `<div class="stage">${step(2)}${step(1)}${step(3)}</div>` : ''}
     <div class="rest card" style="margin-top:14px"><h2>Dieses Rennen</h2><table class="board"><tr><th>Platz</th><th>Fahrer</th><th>Zeit</th>${tr ? '<th>Team-Pkt.</th>' : ''}${hasPts ? '<th>Punkte</th>' : ''}<th>Beste Runde</th></tr>${rows}</table>${fastest}${total}${extra}</div>`;
   root.classList.remove('hidden');
-  const timers = []; let k = 0;
-  const reveal = p => { root.querySelector(`.step.p${p}`)?.classList.add('show'); onReveal(p); if (p === 1) confetti(); };
+  const timers = []; let k = 0, pod3 = null, stopped = false; const shown = [];
+  const stage = root.querySelector('.stage');
+  if (stage && hasWebGL()) {                    // 3D-Podest über den Namen (nur wenn das Gerät 3D kann)
+    const wrap = document.createElement('div'); wrap.className = 'pod3dwrap'; stage.before(wrap); root.classList.add('has3d');
+    import('./podium3d.mjs').then(m => { if (stopped) return; pod3 = m.mountPodium3D(wrap, byPlace); if (!pod3) { wrap.remove(); root.classList.remove('has3d'); } else shown.forEach(p => pod3.reveal(p)); })
+      .catch(() => { wrap.remove(); root.classList.remove('has3d'); });
+  }
+  const reveal = p => { root.querySelector(`.step.p${p}`)?.classList.add('show'); shown.push(p); pod3?.reveal(p); onReveal(p); if (p === 1) confetti(); };
   const order = [3, 2, 1].filter(p => byPlace[p]);
   order.forEach(p => timers.push(setTimeout(() => reveal(p), 900 + 3200 * k++)));
   timers.push(setTimeout(() => root.querySelector('.rest').classList.add('show'), 900 + 3200 * k));
   if (!order.length) root.querySelector('.rest').classList.add('show');
-  return { stop() { timers.forEach(clearTimeout); document.querySelectorAll('.confetti').forEach(n => n.remove()); root.classList.add('hidden'); root.innerHTML = ''; } };
+  return { stop() { stopped = true; pod3?.stop(); timers.forEach(clearTimeout); document.querySelectorAll('.confetti').forEach(n => n.remove()); root.classList.add('hidden'); root.innerHTML = ''; } };
 }
+function hasWebGL() { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } }
 function confetti() {
   const cols = ['#ffd54f', '#ef5350', '#42a5f5', '#66bb6a', '#ab47bc', '#fff'];
   for (let i = 0; i < 90; i++) {
