@@ -5,7 +5,8 @@ import * as THREE from 'three';
 const mats = new Map();
 function mat(color, opts = {}) {
   const k = color + JSON.stringify(opts);
-  if (!mats.has(k)) mats.set(k, new THREE.MeshLambertMaterial({ color, ...opts }));
+  // Lack und Glas mit Glanzlicht (Phong): wirkt deutlich hochwertiger, kostet bei den wenigen Fahrzeugen kaum Leistung
+  if (!mats.has(k)) mats.set(k, color === GLASS ? new THREE.MeshPhongMaterial({ color, shininess: 120, specular: '#9fb4cc', ...opts }) : ['#1b1b1b', '#111'].includes(color) ? new THREE.MeshLambertMaterial({ color, ...opts }) : new THREE.MeshPhongMaterial({ color, shininess: 45, specular: '#3a3a3a', ...opts }));
   return mats.get(k);
 }
 const BOX = new THREE.BoxGeometry(1, 1, 1), CYL = new THREE.CylinderGeometry(1, 1, 1, 12), SPH = new THREE.SphereGeometry(1, 12, 8), CONE = new THREE.ConeGeometry(1, 1, 10);

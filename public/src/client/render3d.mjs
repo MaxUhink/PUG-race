@@ -45,8 +45,9 @@ class Bucket {
     cy >= 0 ? this.tri(a, b, c, col) : this.tri(a, c, b, col);
   }
   quadFlat(x1, z1, x2, z2, x3, z3, x4, z4, y) { this.triUp([x1, y, z1], [x3, y, z3], [x2, y, z2]); this.triUp([x1, y, z1], [x4, y, z4], [x3, y, z3]); }
-  mesh(material, flatUp = false) {
+  mesh(material, flatUp = false, worldUV = 0) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
+    if (worldUV && !this.uv.length) { const uv = new Float32Array(this.p.length / 3 * 2); for (let i = 0, j = 0; i < this.p.length; i += 3, j += 2) { uv[j] = this.p[i] / worldUV; uv[j + 1] = this.p[i + 2] / worldUV; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); }
     if (this.c.length) g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
     if (this.uv.length) g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     if (flatUp) { const n = new Float32Array(this.p.length); for (let i = 1; i < n.length; i += 3) n[i] = 1; g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); }
@@ -55,6 +56,27 @@ class Bucket {
   }
 }
 const flatMat = color => new THREE.MeshLambertMaterial({ color });
+// Kleine, kachelbare Oberflächen-Texturen (einmal im Browser gezeichnet, keine Dateien): Asphalt, Gehwegplatten, Rasen
+function surfTex(kind) {
+  const N = 256, cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d');
+  let seed = kind.length * 977; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const speck = (cols, n, rMax) => { for (let i = 0; i < n; i++) { g.fillStyle = cols[i % cols.length]; const r = 0.6 + rnd() * rMax; g.fillRect(rnd() * N, rnd() * N, r, r); } };
+  if (kind === 'asphalt') {
+    g.fillStyle = '#6a6d73'; g.fillRect(0, 0, N, N);
+    speck(['#5c5f65', '#777a80', '#63666c', '#82858a'], 5000, 1.6);
+    g.strokeStyle = 'rgba(40,42,46,.35)'; g.lineWidth = 1;
+    for (let k = 0; k < 3; k++) { g.beginPath(); let x = rnd() * N, y = rnd() * N; g.moveTo(x, y); for (let j = 0; j < 6; j++) { x += (rnd() - 0.5) * 50; y += (rnd() - 0.5) * 50; g.lineTo(x, y); } g.stroke(); }   // feine Risse
+  } else if (kind === 'walk') {
+    g.fillStyle = '#cfcac0'; g.fillRect(0, 0, N, N); speck(['#c4bfb5', '#d8d3c9'], 1500, 1.2);
+    g.strokeStyle = 'rgba(120,112,100,.45)'; g.lineWidth = 2;
+    for (let k = 0; k <= 4; k++) { g.beginPath(); g.moveTo(k * N / 4, 0); g.lineTo(k * N / 4, N); g.moveTo(0, k * N / 4); g.lineTo(N, k * N / 4); g.stroke(); }   // Gehwegplatten 50 cm
+  } else {
+    g.fillStyle = '#a6cf8c'; g.fillRect(0, 0, N, N); speck(['#98c47d', '#b2d897', '#8fbb75', '#a0ca86'], 6000, 2.2);
+  }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+const texMat = (kind, polyOff = 0) => new THREE.MeshLambertMaterial({ map: surfTex(kind) });
 
 // Band entlang einer Linie (Welt x,y) mit runden Gelenken, flach auf Höhe y
 function ribbon(bk, pts, hw, y, caps = true) {
@@ -208,8 +230,8 @@ function buildStatic(world) {
       }
     }
   }
-  grp.add(verge.mesh(flatMat('#a6cf8c', 0), true), path.mesh(flatMat('#c2b6a2', 1), true), walk.mesh(flatMat('#cfcac0', 2), true));
-  for (const [col, bk] of asph) grp.add(bk.mesh(flatMat(col, 3), true));
+  grp.add(verge.mesh(texMat('verge'), true, 4), path.mesh(flatMat('#c2b6a2', 1), true), walk.mesh(texMat('walk'), true, 2));
+  for (const [col, bk] of asph) grp.add(bk.mesh(texMat('asphalt'), true, 7));
   grp.add(lines.mesh(flatMat('#f4f4f4', 4), true));
 
   // Häuser: Wände hochgezogen, Wohnhäuser mit Satteldach, sonst Flachdach. Ein Mesh mit Vertex-Farben.
@@ -375,11 +397,39 @@ function buildArenaStatic(world) {
 // ---- Renderer für eine Strecke ----
 export function createRenderer3D(canvas, world, course) {
   const gl = getGL(canvas), st = world.arena ? buildArenaStatic(world) : buildStatic(world);
-  const scene = new THREE.Scene(); scene.background = new THREE.Color(SKY); scene.fog = new THREE.Fog(SKY, 140, 260);
+  const scene = new THREE.Scene();
+  { const cv = document.createElement('canvas'); cv.width = 2; cv.height = 256; const g = cv.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
+    gr.addColorStop(0, '#4f93d6'); gr.addColorStop(0.55, '#8cc2ee'); gr.addColorStop(1, SKY); g.fillStyle = gr; g.fillRect(0, 0, 2, 256);
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; scene.background = t; }      // Himmel mit Verlauf (oben kräftiger blau)
+  scene.fog = new THREE.Fog(SKY, 140, 260);
   scene.add(new THREE.HemisphereLight('#e4f1ff', '#9a8f80', 1.35));
   const sun = new THREE.DirectionalLight('#fff6e8', 1.6); sun.position.set(-40, 80, -25); scene.add(sun, sun.target);
   sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 200 }); sun.shadow.bias = -0.0015;
   const camera = new THREE.PerspectiveCamera(70, 1, 0.5, 300);
+  // Zuschauer auf dem Schulgelände: 3 Instanz-Meshes (Körper, Kopf, hochgerissene Arme) = nur 3 Zeichenaufrufe
+  const fans = course.spectators || [], fanObj = fans.length ? (() => {
+    const n = fans.length, body = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.26, 0.3, 0.85, 7), new THREE.MeshLambertMaterial({ color: '#ffffff' }), n);
+    const head = new THREE.InstancedMesh(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshLambertMaterial({ color: '#f2c9a0' }), n);
+    const arms = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, 0.6, 0.9), new THREE.MeshLambertMaterial({ color: '#f2c9a0' }), n);
+    const FC = ['#e53935', '#1e88e5', '#fdd835', '#43a047', '#8e24aa', '#fb8c00', '#00acc1', '#f06292'].map(c => new THREE.Color(c));
+    fans.forEach((f, i) => body.setColorAt(i, FC[i % FC.length])); body.instanceColor.needsUpdate = true;
+    for (const m of [body, head, arms]) { m.frustumCulled = false; m.castShadow = true; scene.add(m); }
+    return { body, head, arms, m4: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(), p: new THREE.Vector3(), sc: new THREE.Vector3(1, 1, 1) };
+  })() : null;
+  function updateFans(t, cheer) {
+    if (!fanObj) return;
+    const { body, head, arms, m4, q, e, p, sc } = fanObj;
+    if (camera.position.distanceTo(p.set(fans[0].x, 0, fans[0].y)) > 260) return;      // weit weg: nicht animieren
+    fans.forEach((f, i) => {
+      const j = cheer ? Math.abs(Math.sin(t * (5 + (i % 3)) + i)) * 0.35 : 0, wave = cheer ? Math.sin(t * 8 + i) * 0.4 : 0;
+      q.setFromEuler(e.set(0, -f.face, 0));
+      body.setMatrixAt(i, m4.compose(p.set(f.x, 0.45 + j, f.y), q, sc));
+      head.setMatrixAt(i, m4.compose(p.set(f.x, 1.12 + j, f.y), q, sc));
+      q.setFromEuler(e.set(wave, -f.face, 0)); arms.setMatrixAt(i, m4.compose(p.set(f.x, cheer ? 1.25 + j : 0.6, f.y), q, sc));
+    });
+    body.instanceMatrix.needsUpdate = head.instanceMatrix.needsUpdate = arms.instanceMatrix.needsUpdate = true;
+  }
+  const chicLamps = [], lampMat = new THREE.MeshBasicMaterial({ color: '#ffb300' });
   const pugObjs = [];   // PUG-Logos auf der Strecke (Materialien für Durchfahrbar-Anzeige)
 
   // Strecke: Fahrlinie mit Pfeilen, Start/Ziel, Zebrastreifen
@@ -475,16 +525,20 @@ export function createRenderer3D(canvas, world, course) {
       g.fillStyle = '#fff'; g.fillRect(0, 0, 128, 32); g.fillStyle = '#d32f2f';
       for (let x = -32; x < 160; x += 32) { g.beginPath(); g.moveTo(x, 32); g.lineTo(x + 16, 32); g.lineTo(x + 32, 0); g.lineTo(x + 16, 0); g.fill(); }
       const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping;
-      const legMat = new THREE.MeshLambertMaterial({ color: '#333' }), legGeo = new THREE.BoxGeometry(0.12, 0.6, 0.5);
+      const legMat = new THREE.MeshLambertMaterial({ color: '#333' }), legGeo = new THREE.BoxGeometry(0.12, 0.6, 0.5), lampGeo = new THREE.SphereGeometry(0.2, 10, 8);
       for (const c of course.chicanes) for (const pt of c.parts) {
         const t = tex.clone(); t.repeat.set(pt.w / 2, 1); t.needsUpdate = true;
         const m = new THREE.MeshLambertMaterial({ map: t, emissive: '#ffffff', emissiveIntensity: 0.15 }), gs = new THREE.Group();
-        const board = new THREE.Mesh(new THREE.BoxGeometry(pt.w, 0.55, 0.12), m); board.position.y = 0.85; board.castShadow = true; gs.add(board);
-        for (let x = -pt.w / 2 + 0.3; x <= pt.w / 2 - 0.3; x += Math.max(1.5, (pt.w - 0.6) / 3)) { const l = new THREE.Mesh(legGeo, legMat); l.position.set(x, 0.3, 0); gs.add(l); }
+        // zwei übereinanderliegende Warnbaken-Bretter (1,9 m hoch) + gelbe Warnleuchten: schon von weitem als Hindernis erkennbar
+        for (const y of [0.75, 1.5]) { const board = new THREE.Mesh(new THREE.BoxGeometry(pt.w, 0.5, 0.14), m); board.position.y = y; board.castShadow = true; gs.add(board); }
+        for (let x = -pt.w / 2 + 0.3; x <= pt.w / 2 - 0.3 + 0.01; x += Math.max(1.4, (pt.w - 0.6) / 3)) {
+          const l = new THREE.Mesh(legGeo, legMat); l.scale.y = 3; l.position.set(x, 0.9, 0); gs.add(l);
+          const lamp = new THREE.Mesh(lampGeo, lampMat); lamp.position.set(x, 1.95, 0); gs.add(lamp); chicLamps.push(lamp);
+        }
         gs.position.set(pt.x, 0, pt.y); gs.rotation.y = Math.atan2(-pt.tx, -pt.ty); scene.add(gs);
       }
     }
-    // PUG-Logos auf der Strecke (Hindernisse): runde Logo-Scheibe auf Pfosten, quer zur Fahrtrichtung; nach Berührung 3 s blass/durchfahrbar
+    // PUG-Logos auf der Strecke (Hindernisse): große runde Logo-Scheibe auf Pfosten, quer zur Fahrtrichtung; nach Berührung 3 s blass/durchfahrbar
     const pcv = document.createElement('canvas'); pcv.width = pcv.height = 256; const pctx = pcv.getContext('2d');
     const pugDisc = im => { pctx.fillStyle = '#d32f2f'; pctx.beginPath(); pctx.arc(128, 128, 128, 0, 7); pctx.fill(); pctx.fillStyle = '#fff'; pctx.beginPath(); pctx.arc(128, 128, 114, 0, 7); pctx.fill(); if (im) { pctx.save(); pctx.translate(128, 128); pctx.rotate(-Math.PI / 2); pctx.drawImage(im, -100, -100, 200, 200); pctx.restore(); } };   // gedreht, damit „PUG“ auf der Zylinder-Deckfläche waagerecht steht
     pugDisc(null); const pugTex = new THREE.CanvasTexture(pcv); pugTex.colorSpace = THREE.SRGBColorSpace;
@@ -494,8 +548,8 @@ export function createRenderer3D(canvas, world, course) {
       const mats = { face: new THREE.MeshBasicMaterial({ map: pugTex, transparent: true }), rim: new THREE.MeshLambertMaterial({ color: '#d32f2f', transparent: true }), base: new THREE.MeshLambertMaterial({ color: '#f5f5f5', transparent: true }) };
       const g2 = new THREE.Group(), r = pg.r || 1.2;
       const base = new THREE.Mesh(baseGeo, mats.base); base.scale.set(r * 0.9, 1, r * 0.9); base.position.y = 0.12;
-      const post = new THREE.Mesh(postGeo, mats.rim); post.scale.y = 0.6; post.position.y = 0.5;
-      const disc = new THREE.Mesh(discGeo, [mats.rim, mats.face, mats.face]); disc.scale.set(r * 1.1, 1, r * 1.1); disc.rotation.x = Math.PI / 2; disc.position.y = 0.7 + r * 1.1;
+      const post = new THREE.Mesh(postGeo, mats.rim); post.scale.set(1.6, 1.4, 1.6); post.position.y = 0.8;
+      const disc = new THREE.Mesh(discGeo, [mats.rim, mats.face, mats.face]); disc.scale.set(1.6, 1, 1.6); disc.rotation.x = Math.PI / 2; disc.position.y = 1.2 + 1.6;   // Schild groß und hoch (Aufprall nur am Fuß)
       g2.add(base, post, disc);
       g2.position.set(pg.x, 0, pg.y); g2.rotation.y = Math.atan2(-pg.tx, -pg.ty); g2.traverse(o => { if (o.isMesh) o.castShadow = true; }); g2.userData.pug = true; scene.add(g2);
       pugObjs.push({ i: pg.i, mats });
@@ -548,10 +602,12 @@ export function createRenderer3D(canvas, world, course) {
   // Schulkinder (Figuren-Pool)
   const KC = ['#e53935', '#1e88e5', '#fdd835', '#43a047'].map(c => new THREE.MeshLambertMaterial({ color: c })), skin = new THREE.MeshLambertMaterial({ color: '#f2c9a0' });
   const kidPool = [], bodyGeo = new THREE.CylinderGeometry(0.28, 0.32, 0.9, 8), headGeo = new THREE.SphereGeometry(0.24, 10, 8);
-  const kidFig = i => { const g = new THREE.Group(); const b = new THREE.Mesh(bodyGeo, KC[i % 4]); b.position.y = 0.55; const h = new THREE.Mesh(headGeo, skin); h.position.y = 1.25; g.add(b, h); g.castShadow = true; scene.add(g); return g; };
+  const warnRingGeo = new THREE.RingGeometry(1.1, 1.55, 24), warnRingMat = new THREE.MeshBasicMaterial({ color: '#ff1744', transparent: true, opacity: 0.85, depthWrite: false });
+  const addRing = g => { const r = new THREE.Mesh(warnRingGeo, warnRingMat); r.rotation.x = -Math.PI / 2; r.position.y = 0.06; g.add(r); g.scale.setScalar(1.45); };   // Fußgänger größer + signalroter Ring am Boden
+  const kidFig = i => { const g = new THREE.Group(); const b = new THREE.Mesh(bodyGeo, KC[i % 4]); b.position.y = 0.55; const h = new THREE.Mesh(headGeo, skin); h.position.y = 1.25; g.add(b, h); addRing(g); g.castShadow = true; scene.add(g); return g; };
   const SC = ['#8d99ae', '#7d6e63'].map(c => new THREE.MeshLambertMaterial({ color: c })), hair = new THREE.MeshLambertMaterial({ color: '#f0f0f0' }), cane = new THREE.MeshLambertMaterial({ color: '#5d4037' });
   const caneGeo = new THREE.CylinderGeometry(0.035, 0.035, 1.0, 5), seniorPool = [];
-  const seniorFig = i => { const g = new THREE.Group(); const b = new THREE.Mesh(bodyGeo, SC[i % 2]); b.scale.set(1.15, 1.45, 1.15); b.position.y = 0.75; const h = new THREE.Mesh(headGeo, skin); h.position.y = 1.72; const hr = new THREE.Mesh(headGeo, hair); hr.scale.set(1.08, 0.6, 1.08); hr.position.y = 1.84; const c = new THREE.Mesh(caneGeo, cane); c.position.set(0.45, 0.5, 0.15); c.rotation.z = 0.15; g.add(b, h, hr, c); scene.add(g); return g; };
+  const seniorFig = i => { const g = new THREE.Group(); const b = new THREE.Mesh(bodyGeo, SC[i % 2]); b.scale.set(1.15, 1.45, 1.15); b.position.y = 0.75; const h = new THREE.Mesh(headGeo, skin); h.position.y = 1.72; const hr = new THREE.Mesh(headGeo, hair); hr.scale.set(1.08, 0.6, 1.08); hr.position.y = 1.84; const c = new THREE.Mesh(caneGeo, cane); c.position.set(0.45, 0.5, 0.15); c.rotation.z = 0.15; g.add(b, h, hr, c); addRing(g); scene.add(g); return g; };
   const warn = []; const warnSprite = () => { const s = textSprite('⚠️', { size: 64, bg: null, h: 1.5 }); scene.add(s); return s; };
 
   // Item-Boxen, Raketen, Fahrzeuge
@@ -571,9 +627,13 @@ export function createRenderer3D(canvas, world, course) {
         edge: new THREE.LineBasicMaterial({ color: '#ffffff' }),
         beam: new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide })
       });
+      const r = boxRes.get(k);       // Vorschau-Variante: 1 s vor dem Wiedererscheinen blass
+      r.ghost = { sign: new THREE.SpriteMaterial({ map: t, depthWrite: false, transparent: true, opacity: 0.35 }), cube: new THREE.MeshLambertMaterial({ color, transparent: true, opacity: 0.25, depthWrite: false }) };
     }
     return boxRes.get(k);
   };
+  // Bananen: gebogene gelbe Frucht auf der Straße
+  const bananaPool = [], bananaGeo = new THREE.TorusGeometry(0.6, 0.2, 6, 12, Math.PI * 0.85), bananaMat = new THREE.MeshLambertMaterial({ color: '#ffd600', emissive: '#6b5a00' });
   const rocketPool = [], rocketGeo = new THREE.ConeGeometry(0.35, 1.6, 8); rocketGeo.rotateZ(-Math.PI / 2);
   const rocketMat = new THREE.MeshLambertMaterial({ color: '#e0e0e0', emissive: '#ff6a00', emissiveIntensity: 0.4 });
   const cars = new Map();
@@ -585,6 +645,7 @@ export function createRenderer3D(canvas, world, course) {
   const ballMeshes = new Map();
   const shieldMat = new THREE.MeshBasicMaterial({ color: '#ffc107', transparent: true, opacity: 0.25, depthWrite: false });
   const shieldGeo = new THREE.SphereGeometry(2.6, 16, 10);
+  const outlineMat = new THREE.MeshBasicMaterial({ color: '#00e5ff', side: THREE.BackSide });
   const flameGeo = new THREE.ConeGeometry(0.45, 1.8, 10); flameGeo.rotateZ(Math.PI / 2);
   const flameMat = new THREE.MeshBasicMaterial({ color: '#ff9800', transparent: true, opacity: 0.85 });
   // Rauch hinter Raketen
@@ -604,10 +665,14 @@ export function createRenderer3D(canvas, world, course) {
     if (!o) {
       const grp = new THREE.Group(), body = makeVehicle(c.kind || 'auto', c.color || '#1e88e5'); grp.add(body);
       const shield = new THREE.Mesh(shieldGeo, shieldMat); shield.visible = false; shield.position.y = 1; grp.add(shield);
-      let label = null; if (!mineCar && c.name) { label = textSprite(c.name, { size: 44, h: 1.1 }); label.position.y = 3.3; grp.add(label); }
+      const star = new THREE.Mesh(shieldGeo, new THREE.MeshBasicMaterial({ color: '#ffd600', transparent: true, opacity: 0.35, depthWrite: false })); star.visible = false; star.position.y = 1; star.scale.setScalar(1.08); grp.add(star);
+      let label = null; if (!mineCar && c.name) { label = textSprite(c.name, { size: 44, h: 0.7 }); label.position.y = 2.9; grp.add(label); }   // Namen der anderen kleiner
+      if (mineCar) {        // eigenes Auto: leuchtende Kontur (vergrößerte Rückseiten in Signalfarbe)
+        const out = body.clone(true); out.traverse(m => { if (m.isMesh) { m.material = outlineMat; m.castShadow = false; m.scale.x += 0.16; m.scale.y += 0.16; m.scale.z += 0.16; } }); grp.add(out);   // jedes Teil um ~8 cm dicker
+      }
       const flame = new THREE.Mesh(flameGeo, flameMat); flame.position.set(-2.5, 0.6, 0); flame.visible = false; grp.add(flame);
       const stars = textSprite('💫', { size: 64, bg: null, h: 1.2 }); stars.position.y = 2.6; stars.visible = false; grp.add(stars);
-      scene.add(grp); o = { grp, body, shield, label, key, name: c.name, flame, stars };
+      scene.add(grp); o = { grp, body, shield, star, label, key, name: c.name, flame, stars };
       cars.set(c.id, o);
     }
     return o;
@@ -690,6 +755,7 @@ export function createRenderer3D(canvas, world, course) {
       for (const m of mats) m.opacity = op;
     }
     for (const po of pugObjs) { const op = session.me?.pugT?.[po.i] > 0 ? 0.3 : 1; if (po.mats.face.opacity !== op) for (const k in po.mats) po.mats[k].opacity = op; }
+    if (chicLamps.length) lampMat.color.set(Math.floor(now / 350) % 2 ? '#ffb300' : '#5a3d00');   // Warnleuchten blinken
     // Kurvenpfeile: leicht wippend, ganz nah ausblenden (sonst fährt man „durch“ den Pfeil)
     for (const a of curveArrows) { const d = camera.position.distanceTo(a.m.position); a.m.visible = !view; a.m.material.opacity = Math.max(0, Math.min(1, (d - 7) / 10)); a.m.position.y = 5.2 + Math.sin(t * 2.5 + a.x) * 0.2; }
     // Schulkinder
@@ -714,14 +780,20 @@ export function createRenderer3D(canvas, world, course) {
         m.userData.beam = new THREE.Mesh(beamGeo, st.beam); m.userData.sign = new THREE.Sprite(st.sign); m.userData.sign.renderOrder = 4;
         boxMeshes.set(b.id, m); scene.add(m, m.userData.beam, m.userData.sign);
       }
-      const vis = !session.taken.has(b.id); m.visible = m.userData.beam.visible = m.userData.sign.visible = vis;
+      const ghost = session.taken.has(b.id) && !!session.soon?.has(b.id), vis = !session.taken.has(b.id) || ghost;
+      m.visible = m.userData.sign.visible = vis; m.userData.beam.visible = vis && !ghost;
       if (!vis) continue;
+      if (m.userData.ghost !== ghost) { const st = boxStyle(b.icon || ITEMS[b.type]?.icon || '?', ITEMS[b.type]?.color || '#ffc400'); m.material = ghost ? st.ghost.cube : st.cube; m.userData.sign.material = ghost ? st.ghost.sign : st.sign; m.userData.ghost = ghost; }
       const bob = Math.sin(t * 3 + b.id) * 0.25;
       m.position.set(b.x, 1.7 + bob, b.y); m.rotation.set(0.4, t * 1.5 + b.id, 0.3);
       m.userData.beam.position.set(b.x, 8, b.y);         // Lichtsäule in Item-Farbe: schon von weitem zu sehen
       const dist = Math.hypot(b.x - camera.position.x, b.y - camera.position.z), sz = Math.max(2.4, dist * 0.085) * (1 + Math.sin(t * 5 + b.id) * 0.06);
       m.userData.sign.scale.set(sz, sz, 1); m.userData.sign.position.set(b.x, 3.2 + sz / 2 + bob, b.y);   // Symbol wächst mit Entfernung: früh lesbar
     }
+    // Bananen
+    { const bs = session.bananas || [];
+      bs.forEach((b, i) => { let m = bananaPool[i]; if (!m) { m = bananaPool[i] = new THREE.Mesh(bananaGeo, bananaMat); m.rotation.x = -Math.PI / 2; m.castShadow = true; scene.add(m); } m.visible = true; m.position.set(b[0], 0.3, b[1]); m.rotation.z = (b[0] * 7 + b[1] * 3) % 6.28; });
+      for (let i = bs.length; i < bananaPool.length; i++) bananaPool[i].visible = false; }
     // Raketen
     { const rs = session.rockets ? [...session.rockets, ...(session.srk || [])] : [];
       for (const p of puffs) if (p.visible) { p.userData.age += dt; const a = p.userData.age; p.material.opacity = Math.max(0, 0.6 - a * 0.75); p.scale.setScalar(1 + a * 2.5); p.position.y += dt * 0.6; if (a > 0.8) p.visible = false; }
@@ -751,7 +823,8 @@ export function createRenderer3D(canvas, world, course) {
       if (o.flame.visible) { const f = 0.8 + Math.random() * 0.5; o.flame.scale.set(f, 1, 1); }
       o.body.visible = !(isMe && cockpit);
       o.shield.visible = !!((c.flags & 8) || (isMe && c.ramT > 0)) && !(isMe && cockpit);
-      if (o.label) { const d = camera.position.distanceTo(o.grp.position); if (view) { o.label.visible = true; const k = Math.max(1, d / 30); o.label.scale.set(o.label.userData.w * k, 1.1 * k, 1); o.label.position.y = 3.3 * Math.min(k, 4); } else o.label.visible = d < 70; }
+      o.star.visible = !!((c.flags & 16) || (isMe && c.starT > 0)) && !(isMe && cockpit); if (o.star.visible) o.star.material.color.setHSL((t * 0.9) % 1, 1, 0.55);
+      if (o.label) { const d = camera.position.distanceTo(o.grp.position); if (view) { o.label.visible = true; const k = Math.max(1, d / 30); o.label.scale.set(o.label.userData.w * k, 1.1 * k, 1); o.label.position.y = 3.3 * Math.min(k, 4); } else { o.label.visible = d < 70; const dm = me ? Math.hypot(c.x - me.x, c.y - me.y) : 99; o.label.material.opacity = dm < 9 ? 0.3 : 1; } }   // nah am eigenen Auto: blass, damit es nichts verdeckt
       animateVehicle(o.body, c.kind, t, Math.hypot(c.vx || 0, c.vy || 0));
     }
     for (const [id, o] of cars) if (!seen.has(id)) { scene.remove(o.grp); cars.delete(id); }
@@ -759,8 +832,30 @@ export function createRenderer3D(canvas, world, course) {
     if (mine.visible) { mine.position.set(me.x, 0, me.y); const s = 1 + 0.08 * Math.sin(t * 5); mine.children[0].scale.set(s, s, 1); mine.children[1].position.y = 2.5 + Math.sin(t * 4) * 0.1; mine.children[1].visible = race?.phase === 'countdown'; }   // „DU“ nur im Countdown: verdeckt sonst Hindernisse direkt voraus
     for (const s of markSprites) { const d = camera.position.distanceTo(s.position); s.visible = d > 14 && d < 90; }
 
+    updateFans(t, !view && race && race.phase !== 'lobby');
+    if (me?.drift && Math.random() < 0.6) puff(me.x - Math.cos(me.heading) * 2.1, me.y - Math.sin(me.heading) * 2.1);   // Reifenqualm beim Driften
+    if (warmLvl !== Q.lvl) warmUp();
     gl.render(scene, camera);
     return cam;
+  }
+  // Ruckler vermeiden: alle Shader EINMAL vorab übersetzen (sonst passiert das beim ersten Kind/Rakete/Banane mitten im Rennen
+  // und das Bild steht auf Tablets kurz still). Danach nur noch bei Wechsel der Qualitätsstufe (Schatten an/aus).
+  let warmLvl = -1;
+  function warmUp() {
+    warmLvl = Q.lvl;
+    try {
+      for (let i = 0; i < 4; i++) kidPool[i] ||= kidFig(i);
+      for (let i = 0; i < 2; i++) { seniorPool[i] ||= seniorFig(i); warn[i] ||= warnSprite(); }
+      for (let i = 0; i < 2; i++) { if (!rocketPool[i]) { rocketPool[i] = new THREE.Mesh(rocketGeo, rocketMat); scene.add(rocketPool[i]); } if (!bananaPool[i]) { const m = bananaPool[i] = new THREE.Mesh(bananaGeo, bananaMat); m.rotation.x = -Math.PI / 2; scene.add(m); } }
+      puff(0, 0);
+      const shown = [];
+      const show = o => { if (o && !o.visible) { o.visible = true; shown.push(o); } };
+      [...kidPool, ...seniorPool, ...warn, ...rocketPool, ...bananaPool, ...puffs].forEach(show);
+      for (const o of cars.values()) [o.flame, o.shield, o.star, o.stars, o.label].forEach(show);
+      for (const m of boxMeshes.values()) { show(m); show(m.userData.beam); show(m.userData.sign); }
+      gl.compile(scene, camera);
+      for (const o of shown) o.visible = false;
+    } catch (e) { console.warn('Vorwärmen fehlgeschlagen', e); }
   }
 
   function screenToWorld(sx, sy) {
