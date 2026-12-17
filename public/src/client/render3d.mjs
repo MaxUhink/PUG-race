@@ -190,10 +190,11 @@ function buildStatic(world) {
   grp.add(area.mesh(flatMat('#cfe3a6', 1), true), pitch.mesh(flatMat('#7cbf6a', 2), true));
 
   // Straßen: Gehweg, Fahrbahn je Farbe, Fußwege, Mittellinien
-  const walk = new Bucket(), path = new Bucket(), lines = new Bucket(), asph = new Map();
+  const walk = new Bucket(), verge = new Bucket(), path = new Bucket(), lines = new Bucket(), asph = new Map();
   for (const r of world.decorRoads) ribbon(path, r.pts, 0.75, 0.03);
   for (const r of world.roads) {
-    ribbon(walk, r.pts, r.hw + 1.7, 0.05);
+    ribbon(walk, r.pts, r.hw + 2.5, 0.05);       // Gehweg: 75 % Tempo
+    ribbon(verge, r.pts, r.hw + 6, 0.02);        // Grünstreifen: halbes Tempo
     const col = '#6a6d73'; if (!asph.has(col))     // eine Asphaltfarbe: keine flimmernden Überlappungen an Kreuzungen
       asph.set(col, new Bucket());
     ribbon(asph.get(col), r.pts, r.hw, 0.08);
@@ -207,7 +208,7 @@ function buildStatic(world) {
       }
     }
   }
-  grp.add(path.mesh(flatMat('#c2b6a2', 1), true), walk.mesh(flatMat('#cfcac0', 2), true));
+  grp.add(verge.mesh(flatMat('#a6cf8c', 0), true), path.mesh(flatMat('#c2b6a2', 1), true), walk.mesh(flatMat('#cfcac0', 2), true));
   for (const [col, bk] of asph) grp.add(bk.mesh(flatMat(col, 3), true));
   grp.add(lines.mesh(flatMat('#f4f4f4', 4), true));
 
@@ -468,6 +469,21 @@ export function createRenderer3D(canvas, world, course) {
     }
     // Schleichwege: wie ein Fußweg, nur etwas breiter (unauffällig)
     if (course.shortcuts?.length) { const bk = new Bucket(); for (const c of course.shortcuts) ribbon(bk, c.pts, 1.25, 0.035); scene.add(bk.mesh(flatMat('#c2b6a2', 1), true)); }
+    // Schikanen: rot-weiß gestreifte Baustellen-Absperrungen (1 m hoch)
+    if (course.chicanes?.length) {
+      const cv = document.createElement('canvas'); cv.width = 128; cv.height = 32; const g = cv.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, 128, 32); g.fillStyle = '#d32f2f';
+      for (let x = -32; x < 160; x += 32) { g.beginPath(); g.moveTo(x, 32); g.lineTo(x + 16, 32); g.lineTo(x + 32, 0); g.lineTo(x + 16, 0); g.fill(); }
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping;
+      const legMat = new THREE.MeshLambertMaterial({ color: '#333' }), legGeo = new THREE.BoxGeometry(0.12, 0.6, 0.5);
+      for (const c of course.chicanes) for (const pt of c.parts) {
+        const t = tex.clone(); t.repeat.set(pt.w / 2, 1); t.needsUpdate = true;
+        const m = new THREE.MeshLambertMaterial({ map: t, emissive: '#ffffff', emissiveIntensity: 0.15 }), gs = new THREE.Group();
+        const board = new THREE.Mesh(new THREE.BoxGeometry(pt.w, 0.55, 0.12), m); board.position.y = 0.85; board.castShadow = true; gs.add(board);
+        for (let x = -pt.w / 2 + 0.3; x <= pt.w / 2 - 0.3; x += Math.max(1.5, (pt.w - 0.6) / 3)) { const l = new THREE.Mesh(legGeo, legMat); l.position.set(x, 0.3, 0); gs.add(l); }
+        gs.position.set(pt.x, 0, pt.y); gs.rotation.y = Math.atan2(-pt.tx, -pt.ty); scene.add(gs);
+      }
+    }
     // PUG-Logos auf der Strecke (Hindernisse): runde Logo-Scheibe auf Pfosten, quer zur Fahrtrichtung; nach Berührung 3 s blass/durchfahrbar
     const pcv = document.createElement('canvas'); pcv.width = pcv.height = 256; const pctx = pcv.getContext('2d');
     const pugDisc = im => { pctx.fillStyle = '#d32f2f'; pctx.beginPath(); pctx.arc(128, 128, 128, 0, 7); pctx.fill(); pctx.fillStyle = '#fff'; pctx.beginPath(); pctx.arc(128, 128, 114, 0, 7); pctx.fill(); if (im) { pctx.save(); pctx.translate(128, 128); pctx.rotate(-Math.PI / 2); pctx.drawImage(im, -100, -100, 200, 200); pctx.restore(); } };   // gedreht, damit „PUG“ auf der Zylinder-Deckfläche waagerecht steht
