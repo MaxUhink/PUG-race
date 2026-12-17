@@ -7,6 +7,8 @@ import { buildScenery } from './scenery.mjs';
 import { PHYS } from '../shared/config.mjs';
 import { footOnRoad } from '../shared/world.mjs';
 import { makeVehicle, animateVehicle } from './models3d.mjs';
+import { hopOf } from './session.mjs';
+import { soccerStations, STATION_R } from '../shared/arena.mjs';
 
 export function webglOK() {
   try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; }
@@ -337,6 +339,11 @@ function buildArenaStatic(world) {
     g.beginPath(); g.arc(0, 0, 9.15 * s, 0, Math.PI * 2); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.arc(0, 0, 0.6, 0, 7); g.fill();
     for (const sg of [-1, 1]) { g.strokeRect(sg < 0 ? -hl : hl - 16.5 * s, -20 * s, 16.5 * s, 40 * s); g.strokeRect(sg < 0 ? -hl : hl - 5.5 * s, -9.2 * s, 5.5 * s, 18.4 * s); g.beginPath(); g.arc(sg * (hl - 11 * s), 0, 0.6, 0, 7); g.fill(); }
     for (const sg of [-1, 1]) { g.fillStyle = sg < 0 ? 'rgba(229,57,53,.45)' : 'rgba(30,136,229,.45)'; g.fillRect(sg < 0 ? -hl - A.goalD : hl, -A.goalW / 2, A.goalD, A.goalW); }
+    for (const st of soccerStations(A)) {                      // Aufladestationen: Ecken und Mitte der Längsseiten
+      const col = { boost: '#ffc400', rocket: '#e53935', shield: '#1e88e5' }[st.k];
+      g.globalAlpha = .4; g.fillStyle = col; g.beginPath(); g.arc(st.x, st.y, STATION_R, 0, 7); g.fill(); g.globalAlpha = 1; g.strokeStyle = '#fff'; g.lineWidth = .6; g.setLineDash([2, 1.2]); g.stroke(); g.setLineDash([]);
+      g.font = '9px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#000'; g.fillText({ boost: '⚡', rocket: '🚀', shield: '🛡️' }[st.k], st.x, st.y + 0.5);
+    }
   } else {
     g.fillStyle = '#6d7178'; g.fillRect(-fw / 2, -fh / 2, fw, fh);
     g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 0.3; g.setLineDash([2, 2]); for (let x = -hl + 15; x < hl; x += 15) { g.beginPath(); g.moveTo(x, -hw); g.lineTo(x, hw); g.stroke(); } g.setLineDash([]);
@@ -432,6 +439,7 @@ export function createRenderer3D(canvas, world, course) {
   const chicLamps = [], lampMat = new THREE.MeshBasicMaterial({ color: '#ffb300' });
   const pugObjs = [];   // PUG-Logos auf der Strecke (Materialien für Durchfahrbar-Anzeige)
 
+  const floatNames = [];                                  // schwebende Straßennamen (werden unten mit der Strecke gefüllt)
   // Strecke: Fahrlinie mit Pfeilen, Start/Ziel, Zebrastreifen
   const route = new Bucket(), chev = new Bucket(), zebra = new Bucket();
   const rpts = course.route.segs.map(s => [s.ax, s.ay]); if (rpts.length) { rpts.push(rpts[0]); ribbon(route, rpts, 0.45, 0.12, true); }
@@ -517,6 +525,14 @@ export function createRenderer3D(canvas, world, course) {
         gs.position.set(p.x + rx * (p.hw + 1.9), 0, p.y + ry * (p.hw + 1.9)); gs.rotation.y = Math.atan2(-p.tx, -p.ty); scene.add(gs);
       }
     }
+    // Schwebende Straßennamen: groß und halbtransparent über der Strecke, damit man sofort sieht, wo man ist (wird mit Abstand größer, nah am Auto blass)
+    {
+      const pts = []; for (let s0 = 0; s0 < course.route.length; s0 += 25) { const p = course.route.pointAt(s0); pts.push([p.x, p.y]); }
+      for (const l of world.labels || []) {
+        if (!routeNames.has(l.text) || !pts.some(q => Math.hypot(q[0] - l.x, q[1] - l.y) < 22)) continue;
+        const sp = textSprite(l.text, { size: 64, bg: 'rgba(15,25,40,.5)', h: 3.2 }); sp.position.set(l.x, 13, l.y); sp.userData.sx = sp.scale.x; sp.userData.sy = sp.scale.y; sp.userData.float = true; sp.renderOrder = 6; scene.add(sp); floatNames.push(sp);
+      }
+    }
     // Schleichwege: wie ein Fußweg, nur etwas breiter (unauffällig)
     if (course.shortcuts?.length) { const bk = new Bucket(); for (const c of course.shortcuts) ribbon(bk, c.pts, 1.25, 0.035); scene.add(bk.mesh(flatMat('#c2b6a2', 1), true)); }
     // Schikanen: rot-weiß gestreifte Baustellen-Absperrungen (1 m hoch)
@@ -594,6 +610,16 @@ export function createRenderer3D(canvas, world, course) {
 
   // Orte: Symbole mit Namen
   const markSprites = [];
+  // Schulname groß über dem Schulgelände (von weitem lesbar)
+  let schoolSign = null;
+  if (world.mainSchoolCenter) {
+    const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 256; const g = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    const draw = img => { g.clearRect(0, 0, 1024, 256); g.fillStyle = 'rgba(255,255,255,.93)'; g.beginPath(); g.roundRect(4, 4, 1016, 248, 34); g.fill(); g.lineWidth = 10; g.strokeStyle = '#d32f2f'; g.stroke();
+      let x0 = 40; if (img) { const h = 190, w = Math.min(330, h * img.naturalWidth / img.naturalHeight); g.drawImage(img, 36, 33, w, h); x0 = w + 70; }
+      g.fillStyle = '#17324d'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = 'bold 84px system-ui, Arial'; g.fillText('PETER-USTINOV-', x0, 90); g.fillText('GESAMTSCHULE', x0, 175); tex.needsUpdate = true; };
+    draw(null); const im = new Image(); im.onload = () => draw(im); im.src = 'assets/pug-logo.png';
+    schoolSign = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true })); schoolSign.scale.set(44, 11, 1); schoolSign.position.set(world.mainSchoolCenter[0], 26, world.mainSchoolCenter[1]); schoolSign.renderOrder = 6; scene.add(schoolSign);
+  }
   for (const m of course.places?.marks || []) {
     if (m.typ === 'zebrastreifen') continue;
     const s = textSprite(`${PLACE_ICON[m.typ] || '📍'} ${m.name.length > 26 ? m.name.slice(0, 25) + '…' : m.name}`, { size: 40, h: 0.9, bg: 'rgba(255,255,255,.85)', color: '#222' });
@@ -773,6 +799,7 @@ export function createRenderer3D(canvas, world, course) {
     }
     // Item-Boxen
     if (session.boxes) for (const b of session.boxes) {
+      if (b.type === 'catchup' && !session.cu) { const m0 = boxMeshes.get(b.id); if (m0) m0.visible = m0.userData.sign.visible = m0.userData.beam.visible = false; continue; }   // Katapult sehen nur die Letzten
       let m = boxMeshes.get(b.id);
       if (!m) {
         const st = boxStyle(b.icon || ITEMS[b.type]?.icon || '?', ITEMS[b.type]?.color || '#ffc400');
@@ -816,8 +843,11 @@ export function createRenderer3D(canvas, world, course) {
     for (const c of race.cars.values()) {
       const isMe = c === me; seen.add(c.id);
       const o = carObj(c, isMe);
-      o.grp.position.set(c.x, 0, c.y); o.grp.rotation.y = -c.heading;
+      const hop = hopOf(c);                                   // Treffer: Auto hüpft (Rakete: hoch, Salto, Rauch), Banane: kleiner Hopser, Sprung: hoch ohne Drehung
+      o.grp.position.set(c.x, hop ? Math.sin(Math.PI * hop.f) * (hop.big ? 3.6 : hop.jump ? 2.4 : 1.2) : 0, c.y); o.grp.rotation.y = -c.heading;
       const stunned = c.stunT > 0 || (c.flags & 1); o.body.rotation.y = stunned ? t * 12 : 0;
+      o.body.rotation.z = hop?.big ? hop.f * Math.PI * 2 : 0;
+      if (hop?.big && hop.f < 0.45 && Math.random() < 0.6) puff(c.x + (Math.random() - 0.5) * 2, c.y + (Math.random() - 0.5) * 2);   // Rauchwolken beim Hochgeschleudert-Werden
       o.stars.visible = !!stunned && !(isMe && cockpit); if (o.stars.visible) o.stars.position.y = 2.6 + Math.sin(t * 8) * 0.15;
       const boosting = c.boostT > 0 || (c.flags & 2); o.flame.visible = !!boosting && !(isMe && cockpit);
       if (o.flame.visible) { const f = 0.8 + Math.random() * 0.5; o.flame.scale.set(f, 1, 1); }
@@ -831,6 +861,8 @@ export function createRenderer3D(canvas, world, course) {
     mine.visible = !view && !cockpit && !!me;
     if (mine.visible) { mine.position.set(me.x, 0, me.y); const s = 1 + 0.08 * Math.sin(t * 5); mine.children[0].scale.set(s, s, 1); mine.children[1].position.y = 2.5 + Math.sin(t * 4) * 0.1; mine.children[1].visible = race?.phase === 'countdown'; }   // „DU“ nur im Countdown: verdeckt sonst Hindernisse direkt voraus
     for (const s of markSprites) { const d = camera.position.distanceTo(s.position); s.visible = d > 14 && d < 90; }
+    for (const s of floatNames) { const d = camera.position.distanceTo(s.position), k = Math.max(1, Math.min(3, d / 60)); s.visible = d > 14 && d < 210 && !view; s.scale.set(s.userData.sx * k, s.userData.sy * k, 1); s.material.opacity = d < 30 ? 0.3 : 0.75; }
+    if (schoolSign) { const d = camera.position.distanceTo(schoolSign.position), k = Math.max(1, Math.min(2.6, d / 120)); schoolSign.visible = d > 25 && d < 420; schoolSign.scale.set(44 * k, 11 * k, 1); schoolSign.material.opacity = d < 60 ? 0.35 : 1; }
 
     updateFans(t, !view && race && race.phase !== 'lobby');
     if (me?.drift && Math.random() < 0.6) puff(me.x - Math.cos(me.heading) * 2.1, me.y - Math.sin(me.heading) * 2.1);   // Reifenqualm beim Driften
