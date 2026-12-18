@@ -9,6 +9,8 @@ import { footOnRoad } from '../shared/world.mjs';
 import { makeVehicle, animateVehicle } from './models3d.mjs';
 import { hopOf } from './session.mjs';
 import { soccerStations, STATION_R } from '../shared/arena.mjs';
+import { zoom } from './zoom.mjs';
+import { pointInPoly } from '../shared/geometry.mjs';
 
 export function webglOK() {
   try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; }
@@ -174,6 +176,8 @@ function addNeubauFront(world, grp, pts) {
   lg.position.copy(at(0.34, 0.08, 8.4)); lg.rotation.y = yaw; lg.visible = false; grp.add(lg);
   const img = new Image(); img.onload = () => { const t = new THREE.Texture(img); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; m.map = t; m.needsUpdate = true; lg.scale.set(2.8, 2.8 * img.naturalHeight / img.naturalWidth, 1); lg.visible = true; }; img.src = 'assets/pug-logo.png';
 }
+// Kamera-Stufen (Faktoren für Abstand, Höhe, Blick nach vorn): −2 Vogelperspektive … +1 nah; +2 = Ich-Perspektive (eigener Zweig)
+const ZOOM3D = { '-2': { d: 2.5, h: 6.5, l: 2.6 }, '-1': { d: 1.6, h: 2.6, l: 1.6 }, 0: { d: 1, h: 1, l: 1 }, 1: { d: 0.66, h: 0.78, l: 0.8 } };
 function buildLod2(world, grp) {
   const D = world.map.b3d, s = 1 / (D.scale || 10), CH = 200, chunks = new Map();
   const chunkOf = (x, y) => { const k = Math.floor(x / CH) + ':' + Math.floor(y / CH); if (!chunks.has(k)) chunks.set(k, { roof: new Bucket(), plaster: new Bucket(), brick: new Bucket(), plain: new Bucket() }); return chunks.get(k); };   // Kacheln: weit entfernte werden gar nicht gezeichnet
@@ -448,6 +452,17 @@ function buildArenaStatic(world) {
   return st;
 }
 
+// Fans auf den Tribünen im Stadion (6 Stufen je Längsseite, ca. 70 % besetzt): hinter der roten Hälfte eher rot, hinter der blauen eher blau
+function stadiumFans(A) {
+  const out = [], hw = A.W / 2, hl = A.L / 2; let k = 0; const rnd = () => { k = (k * 1103515245 + 12345) % 2147483648; return k / 2147483648; };
+  const MIX = ['#fdd835', '#43a047', '#ffffff', '#8e24aa', '#fb8c00'];
+  for (const sg of [-1, 1]) for (let row = 0; row < 6; row++) for (let x = -hl - 8; x <= hl + 8; x += 1.7) {
+    if (rnd() > 0.7) continue;
+    const r = rnd(), team = x < 0 ? '#e53935' : '#1e88e5', c = r < 0.6 ? team : r < 0.75 ? (x < 0 ? '#1e88e5' : '#e53935') : MIX[Math.floor(rnd() * MIX.length)];
+    out.push({ x: x + (rnd() - 0.5) * 0.5, y: sg * (hw + 6 + row * 3.2) + (rnd() - 0.5) * 0.8, h: 1.1 + row * 1.1, face: sg < 0 ? Math.PI / 2 : -Math.PI / 2, c });
+  }
+  return out;
+}
 // ---- Renderer für eine Strecke ----
 export function createRenderer3D(canvas, world, course) {
   const gl = getGL(canvas), st = world.arena ? buildArenaStatic(world) : buildStatic(world);
@@ -461,12 +476,12 @@ export function createRenderer3D(canvas, world, course) {
   sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 200 }); sun.shadow.bias = -0.0015;
   const camera = new THREE.PerspectiveCamera(70, 1, 0.5, 300);
   // Zuschauer auf dem Schulgelände: 3 Instanz-Meshes (Körper, Kopf, hochgerissene Arme) = nur 3 Zeichenaufrufe
-  const fans = course.spectators || [], fanObj = fans.length ? (() => {
+  const fans = course.spectators || (world.arena?.kind === 'soccer' ? stadiumFans(world.arena) : []), fanObj = fans.length ? (() => {
     const n = fans.length, body = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.26, 0.3, 0.85, 7), new THREE.MeshLambertMaterial({ color: '#ffffff' }), n);
     const head = new THREE.InstancedMesh(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshLambertMaterial({ color: '#f2c9a0' }), n);
     const arms = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, 0.6, 0.9), new THREE.MeshLambertMaterial({ color: '#f2c9a0' }), n);
     const FC = ['#e53935', '#1e88e5', '#fdd835', '#43a047', '#8e24aa', '#fb8c00', '#00acc1', '#f06292'].map(c => new THREE.Color(c));
-    fans.forEach((f, i) => body.setColorAt(i, FC[i % FC.length])); body.instanceColor.needsUpdate = true;
+    fans.forEach((f, i) => body.setColorAt(i, f.c ? new THREE.Color(f.c) : FC[i % FC.length])); body.instanceColor.needsUpdate = true;
     for (const m of [body, head, arms]) { m.frustumCulled = false; m.castShadow = true; scene.add(m); }
     return { body, head, arms, m4: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(), p: new THREE.Vector3(), sc: new THREE.Vector3(1, 1, 1) };
   })() : null;
@@ -477,9 +492,10 @@ export function createRenderer3D(canvas, world, course) {
     fans.forEach((f, i) => {
       const j = cheer ? Math.abs(Math.sin(t * (5 + (i % 3)) + i)) * 0.35 : 0, wave = cheer ? Math.sin(t * 8 + i) * 0.4 : 0;
       q.setFromEuler(e.set(0, -f.face, 0));
-      body.setMatrixAt(i, m4.compose(p.set(f.x, 0.45 + j, f.y), q, sc));
-      head.setMatrixAt(i, m4.compose(p.set(f.x, 1.12 + j, f.y), q, sc));
-      q.setFromEuler(e.set(wave, -f.face, 0)); arms.setMatrixAt(i, m4.compose(p.set(f.x, cheer ? 1.25 + j : 0.6, f.y), q, sc));
+      const h0 = f.h || 0;
+      body.setMatrixAt(i, m4.compose(p.set(f.x, h0 + 0.45 + j, f.y), q, sc));
+      head.setMatrixAt(i, m4.compose(p.set(f.x, h0 + 1.12 + j, f.y), q, sc));
+      q.setFromEuler(e.set(wave, -f.face, 0)); arms.setMatrixAt(i, m4.compose(p.set(f.x, h0 + (cheer ? 1.25 + j : 0.6), f.y), q, sc));
     });
     body.instanceMatrix.needsUpdate = head.instanceMatrix.needsUpdate = arms.instanceMatrix.needsUpdate = true;
   }
@@ -740,19 +756,20 @@ export function createRenderer3D(canvas, world, course) {
       const shield = new THREE.Mesh(shieldGeo, shieldMat); shield.visible = false; shield.position.y = 1; grp.add(shield);
       const star = new THREE.Mesh(shieldGeo, new THREE.MeshBasicMaterial({ color: '#ffd600', transparent: true, opacity: 0.35, depthWrite: false })); star.visible = false; star.position.y = 1; star.scale.setScalar(1.08); grp.add(star);
       let label = null; if (!mineCar && c.name) { label = textSprite(c.name, { size: 44, h: 0.7 }); label.position.y = 2.9; grp.add(label); }   // Namen der anderen kleiner
+      let out = null;
       if (mineCar) {        // eigenes Auto: leuchtende Kontur (vergrößerte Rückseiten in Signalfarbe)
-        const out = body.clone(true); out.traverse(m => { if (m.isMesh) { m.material = outlineMat; m.castShadow = false; m.scale.x += 0.16; m.scale.y += 0.16; m.scale.z += 0.16; } }); grp.add(out);   // jedes Teil um ~8 cm dicker
+        out = body.clone(true); out.traverse(m => { if (m.isMesh) { m.material = outlineMat; m.castShadow = false; m.scale.x += 0.16; m.scale.y += 0.16; m.scale.z += 0.16; } }); grp.add(out);   // jedes Teil um ~8 cm dicker
       }
       const flame = new THREE.Mesh(flameGeo, flameMat); flame.position.set(-2.5, 0.6, 0); flame.visible = false; grp.add(flame);
       const stars = textSprite('💫', { size: 64, bg: null, h: 1.2 }); stars.position.y = 2.6; stars.visible = false; grp.add(stars);
-      scene.add(grp); o = { grp, body, shield, star, label, key, name: c.name, flame, stars };
+      scene.add(grp); o = { grp, body, shield, star, label, key, name: c.name, flame, stars, out };
       cars.set(c.id, o);
     }
     return o;
   }
 
   // ---- Kamera ----
-  const cam = { mode: (() => { try { return localStorage.getItem('ur-cam') || 'chase'; } catch { return 'chase'; } })(), yaw: undefined, pos: new THREE.Vector3(), init: false, a: 0 };
+  const cam = { yaw: undefined, pos: new THREE.Vector3(), init: false, a: 0 };
   const EYE = { auto: [0.1, 1.15], sport: [-0.1, 0.95], moto: [0.4, 1.75], scooter: [0.3, 2.0], bike: [0.2, 1.85], horse: [1.0, 2.9], squirrel: [1.2, 1.15], snail: [1.6, 1.25] };
   const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), v3 = new THREE.Vector3(), ndc = new THREE.Vector2();
   let lastT = performance.now(), W = 0, H = 0, pr = 0;
@@ -769,7 +786,7 @@ export function createRenderer3D(canvas, world, course) {
     const L = LV[Q.lvl]; if (view) { scene.fog.near = 1e4; scene.fog.far = 2e4; camera.far = 4000; } else { scene.fog.near = L.far * 0.55; scene.fog.far = L.far; camera.far = L.far + 20; }   // Übersicht/Tafel: kein Nebel
     st.treeGrp.visible = L.trees; gl.shadowMap.enabled = L.shadows; sun.castShadow = L.shadows;
     if (st.grp.parent !== scene) scene.add(st.grp);
-    const me = session.me, race = session.race;
+    const me = session.viewCar || session.me, race = session.race;
 
     // Kamera
     let cockpit = false;
@@ -788,7 +805,7 @@ export function createRenderer3D(canvas, world, course) {
       if (cam.yaw === undefined || !cam.init) { cam.yaw = me.heading; cam.init = true; }
       let d = me.heading - cam.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); cam.yaw += d * (1 - Math.exp(-dt * 7));
       const sp = Math.hypot(me.vx, me.vy), boost = me.boostT > 0 || (me.flags & 2);
-      cockpit = cam.mode === 'cockpit';
+      const zl = zoom.get(); cockpit = zl >= 2;
       const fx = Math.cos(cam.yaw), fz = Math.sin(cam.yaw);
       if (cockpit) {
         const [fwd, eye] = EYE[me.kind] || EYE.auto, hx = Math.cos(me.heading), hz = Math.sin(me.heading);
@@ -796,7 +813,15 @@ export function createRenderer3D(canvas, world, course) {
         camera.lookAt(me.x + hx * 20, eye - 0.6, me.y + hz * 20);
         camera.fov += ((boost ? 84 : 75) - camera.fov) * (1 - Math.exp(-dt * 5));
       } else {
-        const ar = !!world.arena, dist = (ar ? 12 : 7.5) + Math.min(sp / PHYS.maxSpeed, 1) * 2.5, ht = (ar ? 7.5 : 3.3) + Math.min(sp / PHYS.maxSpeed, 1) * 0.6;   // Stadion: höher und weiter weg = mehr Überblick
+        const ar = !!world.arena, Z = ZOOM3D[zl] || ZOOM3D[0];
+        let dist = ((ar ? 12 : 7.5) + Math.min(sp / PHYS.maxSpeed, 1) * 2.5) * Z.d, ht = ((ar ? 7.5 : 3.3) + Math.min(sp / PHYS.maxSpeed, 1) * 0.6) * Z.h;   // Stadion: höher und weiter weg = mehr Überblick
+        if (!ar && ht < 14) {            // Hauswand zwischen Auto und Kamera: Kamera davor ziehen und etwas anheben (Sicht frei)
+          for (let i = 3; i <= 12; i++) {
+            const u = i / 12, qx = me.x - fx * dist * u, qz = me.y - fz * dist * u; let hit = false;
+            world.queryObstacles(qx - 0.3, qz - 0.3, qx + 0.3, qz + 0.3, o => { if (!hit && o.pts && (o.kind === 'building' || o.kind === 'school') && pointInPoly(qx, qz, o.pts)) hit = true; });
+            if (hit) { const nd = Math.max(2.8, dist * u - 1.2); ht += (dist - nd) * 0.35; dist = nd; break; }
+          }
+        }
         const tx = me.x - fx * dist, tz = me.y - fz * dist;
         if (!cam.posInit) { cam.pos.set(tx, ht, tz); cam.posInit = true; }
         const k = 1 - Math.exp(-dt * 10); cam.pos.x += (tx - cam.pos.x) * k; cam.pos.z += (tz - cam.pos.z) * k; cam.pos.y += (ht - cam.pos.y) * k;
@@ -805,7 +830,7 @@ export function createRenderer3D(canvas, world, course) {
           const hx = me.x - fx * 55, hz = me.y - fz * 55;
           cam.pos.set(hx + (tx - hx) * e, 38 + (ht - 38) * e, hz + (tz - hz) * e);
         }
-        camera.position.copy(cam.pos); camera.lookAt(me.x + fx * (world.arena ? 12 : 6), world.arena ? 0 : 1.0, me.y + fz * (world.arena ? 12 : 6));
+        camera.position.copy(cam.pos); const la = (world.arena ? 12 : 6) * (ZOOM3D[zl] || ZOOM3D[0]).l; camera.lookAt(me.x + fx * la, world.arena ? 0 : 1.0, me.y + fz * la);
         camera.fov += ((boost ? 80 : 70) - camera.fov) * (1 - Math.exp(-dt * 5));
       }
       cam.a = -Math.PI / 2 - cam.yaw;
@@ -888,8 +913,9 @@ export function createRenderer3D(canvas, world, course) {
     // Fahrzeuge
     const seen = new Set();
     for (const c of race.cars.values()) {
+      if ((c.flags & 128) || c.benched) continue;            // Staffel: wartende Teammitglieder sind nicht auf der Strecke
       const isMe = c === me; seen.add(c.id);
-      const o = carObj(c, isMe);
+      const o = carObj(c, c === session.me);
       const hop = hopOf(c);                                   // Treffer: Auto hüpft (Rakete: hoch, Salto, Rauch), Banane: kleiner Hopser, Sprung: hoch ohne Drehung
       o.grp.position.set(c.x, hop ? Math.sin(Math.PI * hop.f) * (hop.big ? 3.6 : hop.jump ? 2.4 : 1.2) : 0, c.y); o.grp.rotation.y = -c.heading;
       const stunned = c.stunT > 0 || (c.flags & 1); o.body.rotation.y = stunned ? t * 12 : 0;
@@ -898,14 +924,14 @@ export function createRenderer3D(canvas, world, course) {
       o.stars.visible = !!stunned && !(isMe && cockpit); if (o.stars.visible) o.stars.position.y = 2.6 + Math.sin(t * 8) * 0.15;
       const boosting = c.boostT > 0 || (c.flags & 2); o.flame.visible = !!boosting && !(isMe && cockpit);
       if (o.flame.visible) { const f = 0.8 + Math.random() * 0.5; o.flame.scale.set(f, 1, 1); }
-      o.body.visible = !(isMe && cockpit);
+      o.body.visible = !(isMe && cockpit); if (o.out) o.out.visible = !(isMe && cockpit);      // Ich-Perspektive: auch die Kontur ausblenden
       o.shield.visible = !!((c.flags & 8) || (isMe && c.ramT > 0)) && !(isMe && cockpit);
       o.star.visible = !!((c.flags & 16) || (isMe && c.starT > 0)) && !(isMe && cockpit); if (o.star.visible) o.star.material.color.setHSL((t * 0.9) % 1, 1, 0.55);
       if (o.label) { const d = camera.position.distanceTo(o.grp.position); if (view) { o.label.visible = true; const k = Math.max(1, d / 30); o.label.scale.set(o.label.userData.w * k, 1.1 * k, 1); o.label.position.y = 3.3 * Math.min(k, 4); } else { o.label.visible = d < 70; const dm = me ? Math.hypot(c.x - me.x, c.y - me.y) : 99; o.label.material.opacity = dm < 9 ? 0.3 : 1; } }   // nah am eigenen Auto: blass, damit es nichts verdeckt
       animateVehicle(o.body, c.kind, t, Math.hypot(c.vx || 0, c.vy || 0));
     }
     for (const [id, o] of cars) if (!seen.has(id)) { scene.remove(o.grp); cars.delete(id); }
-    mine.visible = !view && !cockpit && !!me;
+    mine.visible = !view && !cockpit && !!me && me === session.me;
     if (mine.visible) { mine.position.set(me.x, 0, me.y); const s = 1 + 0.08 * Math.sin(t * 5); mine.children[0].scale.set(s, s, 1); mine.children[1].position.y = 2.5 + Math.sin(t * 4) * 0.1; mine.children[1].visible = race?.phase === 'countdown'; }   // „DU“ nur im Countdown: verdeckt sonst Hindernisse direkt voraus
     for (const s of markSprites) { const d = camera.position.distanceTo(s.position); s.visible = d > 14 && d < 90; }
     for (const s of floatNames) { const d = camera.position.distanceTo(s.position), k = Math.max(1, Math.min(3, d / 60)); s.visible = d > 14 && d < 210 && !view; s.scale.set(s.userData.sx * k, s.userData.sy * k, 1); s.material.opacity = d < 30 ? 0.3 : 0.75; }
@@ -947,6 +973,5 @@ export function createRenderer3D(canvas, world, course) {
     v3.set(x, 0, y).project(camera); return { x: (v3.x + 1) / 2 * W, y: (1 - v3.y) / 2 * H };
   }
   const reset = () => { cam.init = false; cam.posInit = false; cam.yaw = undefined; };
-  const setCamMode = m => { cam.mode = m; try { localStorage.setItem('ur-cam', m); } catch {} };
-  return { render, reset, is3d: true, toggleDebug: () => false, cam, screenToWorld, worldToScreen, angle: () => cam.a || 0, setCamMode, camMode: () => cam.mode };
+  return { render, reset, is3d: true, toggleDebug: () => false, cam, screenToWorld, worldToScreen, angle: () => cam.a || 0 };
 }

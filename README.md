@@ -135,3 +135,9 @@ Es zählen nur Orte höchstens 26 m neben der gewählten Strecke. In den ersten 
 - Lehrkraft: Fahrzeugtempo 80–120 % und „Autos berühren sich / gehen durch“ in der Lobby.
 - Tasten belegen (PC) bzw. Knöpfe verschieben (Touch) im Steuerungs-Menü; Straßenname oben, Routen-Straßennamen und Schulschild schweben in der Luft (3D).
 - Schule: Der Neubau an der Falkenstraße (2026, auf dem früheren Lehrerparkplatz) ist in den LoD2-Daten noch nicht enthalten; er wird nach dem OSM-Grundriss gebaut und nach Fotos der AG gestaltet (graubeiger Klinker, 3 Geschosse, Flachdach, dunkles Vordach mit Schriftzug, PUG-Logo, Schachbrett-Pflaster vor dem Vorplatz, Platanen an der Straße).
+
+## Staffel, Ansicht, Items
+- **🏃 Staffel** (Rennleitung → Rennen → „Staffel“): mehrere Teams mit eigener Farbe (bis zu 10). Teamgröße 3, 4, 5 oder automatisch (kurz 3, mittel 4, sonst 5); daraus ergibt sich die Zahl der Teams. Einteilung zufällig, selbst wählen (mit Tauschanfragen) oder durch die Lehrkraft (Team-Punkt in der Spielerliste antippen). Die Gesamtstrecke (Runden × Checkpoints) wird in gleich lange Teile geteilt; am Checkpoint übergibt man an die nächste Person, die dort mit Schwung startet. Wartende sind nicht auf der Strecke, ihre Kamera folgt dem eigenen Team. Kleinere Teams: eine Person fährt zwei Teile. Fällt der Fahrer aus, übernimmt nach 3 s die nächste Person. Wertung nach Teams (geht nicht in die Einzel-Gesamtwertung ein).
+- **Ansicht ＋/－** (alle Modi, PC auch Tasten + und -): zwei Stufen weiter weg (3D: höher, bis zur Vogelperspektive) und zwei näher (3D: zweite Stufe = Ich-Perspektive aus dem Auto). In 3D rückt die Kamera vor Hauswände, wenn eine zwischen Auto und Kamera liegt.
+- **Items:** Eine neue Blase ersetzt das gehaltene Item; dieselbe Sorte bleibt für andere liegen.
+- **Stadion:** Fans auf den Tribünen (hinter der roten Hälfte eher rot, hinter der blauen eher blau).
