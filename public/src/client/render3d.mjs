@@ -134,6 +134,37 @@ function facadeTex(kind) {
 }
 const PLASTER = ['#f4efe6', '#efe6d2', '#e9e2d6', '#f2e6c9', '#ddd8d0', '#f6f2ea'].map(c => new THREE.Color(c));
 const BRICKC = ['#9c5a45', '#a8735c', '#b0603f', '#d6c08e', '#c8ad7a', '#cdb88f', '#a99886'].map(c => new THREE.Color(c));
+// OSM-Gebäude 1343556260 = Neubau der Peter-Ustinov-Gesamtschule an der Falkenstraße (seit 2026, noch nicht in den LoD2-Daten).
+// Aussehen nach Foto der AG: 3 Geschosse, Flachdach, graubeiger Klinker, dunkles Vordach mit weißer Schrift, buntes Logo rechts oben.
+const NEUBAU_ID = 1343556260;
+function addNeubauFront(world, grp, pts) {
+  // Straßenseite = längste Kante, deren Außenseite der Straße am nächsten ist
+  let best = null;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], q = pts[(i + 1) % pts.length], L = Math.hypot(q[0] - a[0], q[1] - a[1]); if (L < 20) continue;
+    const ux = (q[0] - a[0]) / L, uz = (q[1] - a[1]) / L, mx = (a[0] + q[0]) / 2, mz = (a[1] + q[1]) / 2;
+    for (const sg of [1, -1]) { const nx = -uz * sg, nz = ux * sg, d = world.roadDist(mx + nx * 6, mz + nz * 6, 60); if (!best || d < best.d) best = { d, a, q, L, ux, uz, nx, nz }; }
+  }
+  if (!best) return;
+  // Kante von West nach Ost ausrichten (wer davor steht und nach Süden schaut, hat Osten links)
+  let { a, q, L, ux, uz, nx, nz } = best; if (ux < 0) { [a, q] = [q, a]; ux = -ux; uz = -uz; }
+  const at = (f, out, y) => new THREE.Vector3(a[0] + ux * L * f + nx * out, y, a[1] + uz * L * f + nz * out), yaw = Math.atan2(nx, nz);
+  // Vordach: 0,27–0,60 der Länge ab West, 2,6 m tief, Unterkante 3,1 m
+  const f0 = 0.27, f1 = 0.60, cl = L * (f1 - f0), c = at((f0 + f1) / 2, 1.3, 3.45);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(cl, 0.7, 2.6), new THREE.MeshLambertMaterial({ color: '#2b2f33' }));
+  roof.position.copy(c); roof.rotation.y = yaw; grp.add(roof);
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 64; const g = cv.getContext('2d');
+  g.fillStyle = '#2b2f33'; g.fillRect(0, 0, 1024, 64); g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.textAlign = 'center';
+  g.font = 'bold 40px system-ui, Arial'; const w1 = g.measureText('PETER-USTINOV-').width; g.font = '40px system-ui, Arial'; const w2 = g.measureText('GESAMTSCHULE').width;
+  g.textAlign = 'left'; let x = 512 - (w1 + w2) / 2; g.font = 'bold 40px system-ui, Arial'; g.fillText('PETER-USTINOV-', x, 34); g.font = '40px system-ui, Arial'; g.fillText('GESAMTSCHULE', x + w1, 34);
+  const tt = new THREE.CanvasTexture(cv); tt.colorSpace = THREE.SRGBColorSpace; tt.anisotropy = 4;
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(cl, 0.7), new THREE.MeshBasicMaterial({ map: tt }));
+  sign.position.copy(at((f0 + f1) / 2, 2.62, 3.45)); sign.rotation.y = yaw; grp.add(sign);
+  // Logo an der Fassade (oben, rechts vom Vordach von der Straße aus gesehen = westlich)
+  const m = new THREE.MeshBasicMaterial({ transparent: true }); const lg = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m);
+  lg.position.copy(at(0.34, 0.08, 8.4)); lg.rotation.y = yaw; lg.visible = false; grp.add(lg);
+  const img = new Image(); img.onload = () => { const t = new THREE.Texture(img); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; m.map = t; m.needsUpdate = true; lg.scale.set(2.8, 2.8 * img.naturalHeight / img.naturalWidth, 1); lg.visible = true; }; img.src = 'assets/pug-logo.png';
+}
 function buildLod2(world, grp) {
   const D = world.map.b3d, s = 1 / (D.scale || 10), CH = 200, chunks = new Map();
   const chunkOf = (x, y) => { const k = Math.floor(x / CH) + ':' + Math.floor(y / CH); if (!chunks.has(k)) chunks.set(k, { roof: new Bucket(), plaster: new Bucket(), brick: new Bucket(), plain: new Bucket() }); return chunks.get(k); };   // Kacheln: weit entfernte werden gar nicht gezeichnet
@@ -239,7 +270,8 @@ function buildStatic(world) {
   // Häuser: Wände hochgezogen, Wohnhäuser mit Satteldach, sonst Flachdach. Ein Mesh mit Vertex-Farben.
   const hb = new Bucket(), win = new Bucket(), up = new THREE.Vector3();
   const wallTri = (a, b, c, col) => hb.tri(a, b, c, col);
-  const lod = world.map.b3d?.b?.length ? buildLod2(world, grp) : null;      // echte 3D-Gebäude (Geobasis NRW), falls geladen
+  const lod = world.map.b3d?.b?.length ? buildLod2(world, grp) : null;
+  let neubau = null;      // echte 3D-Gebäude (Geobasis NRW), falls geladen
   for (const b of world.buildings) {
     const pts = b.pts; if (pts.length < 3) continue;
     if (lod && lod.covers(b.pts)) continue;                                  // schon als echtes 3D-Gebäude da
@@ -247,10 +279,11 @@ function buildStatic(world) {
     const sgn = Math.sign(area) || 1; area = Math.abs(area) / 2; cxb /= pts.length; czb /= pts.length;
     const typ = b.tags?.building || 'yes', h0 = hash(Math.round(cxb * 3), Math.round(czb * 3));
     const levels = parseFloat(b.tags?.['building:levels']);
+    const neu = b.id === NEUBAU_ID; if (neu) neubau = b;
     const main = !!b.main, school = !!b.school, flat = main || school || FLAT_SMALL.has(typ) || area > 320 || typ === 'apartments' || typ === 'commercial' || typ === 'retail';
-    const H = Number.isFinite(levels) ? levels * 3 : main ? 10 : school ? 7 : FLAT_SMALL.has(typ) ? 2.8 : area > 320 ? 9 : 5.6;
-    const wall = main ? new THREE.Color('#f0a060') : school ? new THREE.Color('#f5cfa6') : WALL[Math.floor(h0 * WALL.length)];
-    const roofC = main ? new THREE.Color('#d9894a') : flat ? new THREE.Color(h0 < 0.5 ? '#bdbab3' : '#aeaba4') : typ === 'church' ? new THREE.Color('#4f5660') : ROOF[Math.floor(h0 * ROOF.length)];
+    const H = neu ? 11 : Number.isFinite(levels) ? levels * 3 : main ? 10 : school ? 7 : FLAT_SMALL.has(typ) ? 2.8 : area > 320 ? 9 : 5.6;
+    const wall = neu ? new THREE.Color('#a89d8e') : main ? new THREE.Color('#f0a060') : school ? new THREE.Color('#f5cfa6') : WALL[Math.floor(h0 * WALL.length)];
+    const roofC = neu ? new THREE.Color('#77797b') : main ? new THREE.Color('#d9894a') : flat ? new THREE.Color(h0 < 0.5 ? '#bdbab3' : '#aeaba4') : typ === 'church' ? new THREE.Color('#4f5660') : ROOF[Math.floor(h0 * ROOF.length)];
     // Wände
     for (let i = 0; i < pts.length; i++) {
       const [x1, z1] = pts[i], [x2, z2] = pts[(i + 1) % pts.length];
@@ -282,6 +315,8 @@ function buildStatic(world) {
   houses.receiveShadow = true; grp.add(houses);       // Häuser werfen keine Schatten (spart Rechenzeit, keine Flecken)
   grp.add(win.mesh(new THREE.MeshLambertMaterial({ color: '#3b4c60', side: THREE.DoubleSide })));
 
+  // Neubau an der Falkenstraße (2026, Foto der AG): dunkles Vordach mit Schriftzug, PUG-Logo an der Fassade
+  if (neubau) addNeubauFront(world, grp, neubau.pts);
   // Schullogo groß auf dem Schulhof
   if (world.mainSchoolCenter) {
     const img = new Image(); img.src = 'assets/pug-logo.png';
