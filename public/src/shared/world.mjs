@@ -55,7 +55,9 @@ export function buildWorld(map) {
   world.bounds = { minx, miny, maxx, maxy };
   // echte Grundrisse als Hindernis; Teile, die in eine Fahrbahn ragen (z. B. Vordächer), auslassen
   let skippedFeet = 0;
-  for (const f of feet) { if (footOnRoad(world, f.pts)) { skippedFeet++; continue; } addObstacle({ pts: f.pts, kind: 'building', lod2: true }); }
+  const neu = world.buildings.find(b => b.id === 1343556260);       // Schul-Neubau 2026 (OSM): alter LoD2-Bestand an dieser Stelle gibt es nicht mehr
+  const inNeu = pts => neu && pointInPoly(pts.reduce((q, p) => q + p[0], 0) / pts.length, pts.reduce((q, p) => q + p[1], 0) / pts.length, neu.pts);
+  for (const f of feet) { if (footOnRoad(world, f.pts) || inNeu(f.pts)) { skippedFeet++; continue; } addObstacle({ pts: f.pts, kind: 'building', lod2: true }); }
   world.lod2 = { feet: feet.length, skipped: skippedFeet };
 
   // Hauptschule (Peter-Ustinov-Gesamtschule): Schulgelände-Fläche mit passendem Namen; dessen Gebäude = "main"

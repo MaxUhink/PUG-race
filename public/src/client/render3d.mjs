@@ -181,6 +181,7 @@ function buildLod2(world, grp) {
   const schoolC = world.buildings.filter(b => b.main || b.school).map(b => ({ main: !!b.main, c: b.pts.reduce((a, p) => [a[0] + p[0] / b.pts.length, a[1] + p[1] / b.pts.length], [0, 0]) }));
   const inPoly = (x, y, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
   const N = new THREE.Vector3(), U = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+  const neuPts = world.buildings.find(b => b.id === NEUBAU_ID)?.pts || null;
   // Fassaden je Straße (public/facades.json, von der AG gepflegt): nächstgelegene benannte Straße bestimmt Klinker-Anteil und Farben
   const FAC = world.map.facades || {}, segG = new Map(), SG = 30;
   for (const r of world.roads) if (r.name && FAC[r.name] && Object.keys(FAC[r.name]).length) for (let i = 0; i < r.pts.length - 1; i++) { const a = r.pts[i], q = r.pts[i + 1], k = Math.floor((a[0] + q[0]) / 2 / SG) + ':' + Math.floor((a[1] + q[1]) / 2 / SG); if (!segG.has(k)) segG.set(k, []); segG.get(k).push([a[0], a[1], q[0], q[1], r.name]); }
@@ -191,6 +192,7 @@ function buildLod2(world, grp) {
   for (const b of D.b) {
     const rings = (b.fp || []).map(r => { const o = []; for (let i = 0; i < r.length; i += 2) o.push([r[i] * s, r[i + 1] * s]); return o; }).filter(r => r.length > 2);
     if (rings.length && rings.every(r => footOnRoad(world, r))) continue;        // steht auf der Fahrbahn: weglassen (wie bei der Kollision)
+    if (neuPts && rings.length && inPoly(rings[0].reduce((q, p) => q + p[0], 0) / rings[0].length, rings[0].reduce((q, p) => q + p[1], 0) / rings[0].length, neuPts)) continue;   // alter Bestand, wo jetzt der Neubau steht
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, zmax = 0;
     for (const f of b.f) for (let i = 1; i < f.length; i += 3) { const x = f[i] * s, y = f[i + 1] * s; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); zmax = Math.max(zmax, f[i + 2] * s); }
     if (rings.length) { const fi = feet.push(rings) - 1; for (let i = Math.floor(x0 / G); i <= Math.floor(x1 / G); i++) for (let j = Math.floor(y0 / G); j <= Math.floor(y1 / G); j++) { const k = key(i, j); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(fi); } }
