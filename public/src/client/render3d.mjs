@@ -160,6 +160,15 @@ function addNeubauFront(world, grp, pts) {
   const tt = new THREE.CanvasTexture(cv); tt.colorSpace = THREE.SRGBColorSpace; tt.anisotropy = 4;
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(cl, 0.7), new THREE.MeshBasicMaterial({ map: tt }));
   sign.position.copy(at((f0 + f1) / 2, 2.62, 3.45)); sign.rotation.y = yaw; grp.add(sign);
+  // Schwarz-weißes Schachbrett-Pflaster zwischen Gehweg und Vorplatz (Foto der AG), 1,2 m breit, über die ganze Front
+  let D = 0; for (let o = 0; o < 30; o += 0.25) { const p = at(0.5, o, 0); if (world.roadDist(p.x, p.z, 60) < 3.6) { D = o; break; } }
+  if (D > 2) {
+    const cb = document.createElement('canvas'); cb.width = 256; cb.height = 16; const h = cb.getContext('2d');
+    for (let i = 0; i < 32; i++) for (let j = 0; j < 2; j++) { h.fillStyle = (i + j) % 2 ? '#26282b' : '#eeeeea'; h.fillRect(i * 8, j * 8, 8, 8); }
+    const ct = new THREE.CanvasTexture(cb); ct.colorSpace = THREE.SRGBColorSpace; ct.wrapS = THREE.RepeatWrapping; ct.magFilter = THREE.NearestFilter; ct.repeat.set(L / 19.2, 1); ct.anisotropy = 4;
+    const band = new THREE.Mesh(new THREE.PlaneGeometry(L, 1.2), new THREE.MeshLambertMaterial({ map: ct, polygonOffset: true, polygonOffsetFactor: -4 }));
+    band.rotation.order = 'YXZ'; band.rotation.y = yaw; band.rotation.x = -Math.PI / 2; band.position.copy(at(0.5, D - 0.6, 0.05)); band.receiveShadow = true; grp.add(band);
+  }
   // Logo an der Fassade (oben, rechts vom Vordach von der Straße aus gesehen = westlich)
   const m = new THREE.MeshBasicMaterial({ transparent: true }); const lg = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m);
   lg.position.copy(at(0.34, 0.08, 8.4)); lg.rotation.y = yaw; lg.visible = false; grp.add(lg);
@@ -186,7 +195,8 @@ function buildLod2(world, grp) {
     for (const f of b.f) for (let i = 1; i < f.length; i += 3) { const x = f[i] * s, y = f[i + 1] * s; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); zmax = Math.max(zmax, f[i + 2] * s); }
     if (rings.length) { const fi = feet.push(rings) - 1; for (let i = Math.floor(x0 / G); i <= Math.floor(x1 / G); i++) for (let j = Math.floor(y0 / G); j <= Math.floor(y1 / G); j++) { const k = key(i, j); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(fi); } }
     const h = hash(Math.round(x0 * 7), Math.round(y0 * 7));
-    const sc = schoolC.find(q => rings.some(r => inPoly(q.c[0], q.c[1], r)));
+    const cxb = (x0 + x1) / 2, cyb = (y0 + y1) / 2;
+    const sc = schoolC.find(q => rings.some(r => inPoly(q.c[0], q.c[1], r))) || (world.mainSchool?.type === 'school' && inPoly(cxb, cyb, world.mainSchool.pts) ? { main: true } : null);   // alles auf dem Schulgelände = Schulgebäude
     const fac = streetOf((x0 + x1) / 2, (y0 + y1) / 2), brickShare = Number.isFinite(fac?.klinker) ? fac.klinker : 0.3;
     const kind = zmax < 3.6 ? 'plain' : sc ? 'plaster' : h < 1 - brickShare ? 'plaster' : 'brick';
     const PC = cols(fac?.putzfarben) || PLASTER, BC = cols(fac?.klinkerfarben) || BRICKC;

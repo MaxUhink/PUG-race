@@ -71,6 +71,8 @@ export function createInput(onAction) {
   };
   addEventListener('blur', releaseAll); addEventListener('pagehide', releaseAll);
   document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
+  // Gerät gedreht (Hoch-/Querformat): Neigungs-Nullpunkt neu merken, sonst lenkt das Auto dauerhaft in eine Richtung
+  const reTilt = () => { tilt.n = null; }; addEventListener('orientationchange', reTilt); screen.orientation?.addEventListener?.('change', reTilt);
 
   // ↺ zurück zum letzten Checkpoint: Knopf für alle (am PC mit der Maus anklicken)
   const res = document.createElement('button'); res.className = 'tbtn tres'; res.textContent = '↺'; res.title = 'Zurück zum letzten Checkpoint';
