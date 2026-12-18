@@ -133,7 +133,7 @@ function facadeTex(kind) {
   return t;
 }
 const PLASTER = ['#f4efe6', '#efe6d2', '#e9e2d6', '#f2e6c9', '#ddd8d0', '#f6f2ea'].map(c => new THREE.Color(c));
-const BRICKC = ['#9c5a45', '#8f5444', '#a8735c', '#7f4a3c', '#bfa07a', '#a99886'].map(c => new THREE.Color(c));
+const BRICKC = ['#9c5a45', '#a8735c', '#b0603f', '#d6c08e', '#c8ad7a', '#cdb88f', '#a99886'].map(c => new THREE.Color(c));
 function buildLod2(world, grp) {
   const D = world.map.b3d, s = 1 / (D.scale || 10), CH = 200, chunks = new Map();
   const chunkOf = (x, y) => { const k = Math.floor(x / CH) + ':' + Math.floor(y / CH); if (!chunks.has(k)) chunks.set(k, { roof: new Bucket(), plaster: new Bucket(), brick: new Bucket(), plain: new Bucket() }); return chunks.get(k); };   // Kacheln: weit entfernte werden gar nicht gezeichnet
@@ -159,7 +159,7 @@ function buildLod2(world, grp) {
     const fac = streetOf((x0 + x1) / 2, (y0 + y1) / 2), brickShare = Number.isFinite(fac?.klinker) ? fac.klinker : 0.3;
     const kind = zmax < 3.6 ? 'plain' : sc ? 'plaster' : h < 1 - brickShare ? 'plaster' : 'brick';
     const PC = cols(fac?.putzfarben) || PLASTER, BC = cols(fac?.klinkerfarben) || BRICKC;
-    const wallC = sc ? new THREE.Color(sc.main ? '#f0a060' : '#f5cfa6') : kind === 'brick' ? BC[Math.floor(hash(Math.round(y0), 3) * BC.length)] : PC[Math.floor(hash(Math.round(x0), 5) * PC.length)];
+    const wallC = sc ? new THREE.Color('#efe9de')          /* Schulgebäude: helle Wände wie auf den Luftbildern */ : kind === 'brick' ? BC[Math.floor(hash(Math.round(y0), 3) * BC.length)] : PC[Math.floor(hash(Math.round(x0), 5) * PC.length)];
     const ck = chunkOf((x0 + x1) / 2, (y0 + y1) / 2), roof = ck.roof, walls = ck;
     const roofC = b.c ? new THREE.Color().setRGB(b.c[0] / 255, b.c[1] / 255, b.c[2] / 255, THREE.SRGBColorSpace) : ROOF[Math.floor(h * ROOF.length)];
     for (const f of b.f) {
@@ -614,9 +614,9 @@ export function createRenderer3D(canvas, world, course) {
   let schoolSign = null;
   if (world.mainSchoolCenter) {
     const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 256; const g = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-    const draw = img => { g.clearRect(0, 0, 1024, 256); g.fillStyle = 'rgba(255,255,255,.93)'; g.beginPath(); g.roundRect(4, 4, 1016, 248, 34); g.fill(); g.lineWidth = 10; g.strokeStyle = '#d32f2f'; g.stroke();
-      let x0 = 40; if (img) { const h = 190, w = Math.min(330, h * img.naturalWidth / img.naturalHeight); g.drawImage(img, 36, 33, w, h); x0 = w + 70; }
-      g.fillStyle = '#17324d'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = 'bold 84px system-ui, Arial'; g.fillText('PETER-USTINOV-', x0, 90); g.fillText('GESAMTSCHULE', x0, 175); tex.needsUpdate = true; };
+    const draw = img => { g.clearRect(0, 0, 1024, 256); g.fillStyle = 'rgba(38,42,46,.94)'; g.beginPath(); g.roundRect(4, 4, 1016, 248, 26); g.fill(); g.fillStyle = 'rgba(255,255,255,.95)'; g.beginPath(); g.roundRect(26, 24, 208, 208, 22); g.fill();
+      let x0 = 262; if (img) { const k = Math.min(184 / img.naturalWidth, 184 / img.naturalHeight), w = img.naturalWidth * k, h = img.naturalHeight * k; g.drawImage(img, 130 - w / 2, 128 - h / 2, w, h); }
+      g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = 'bold 84px system-ui, Arial'; g.fillText('PETER-USTINOV-', x0, 90); g.font = '84px system-ui, Arial'; g.fillText('GESAMTSCHULE', x0, 175); tex.needsUpdate = true; };
     draw(null); const im = new Image(); im.onload = () => draw(im); im.src = 'assets/pug-logo.png';
     schoolSign = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true })); schoolSign.scale.set(44, 11, 1); schoolSign.position.set(world.mainSchoolCenter[0], 26, world.mainSchoolCenter[1]); schoolSign.renderOrder = 6; scene.add(schoolSign);
   }

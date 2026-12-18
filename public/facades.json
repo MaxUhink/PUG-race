@@ -18,7 +18,20 @@
  "Dachsbau": {},
  "Deusserstraße": {},
  "Elsterweg": {},
- "Falkenstraße": {},
+ "Falkenstraße": {
+  "_quelle": "Foto der AG aus der Schule (gegenüber: weiße Reihenhäuser, gelber Klinker an Garagen/Giebeln, ein roter Klinkerbau)",
+  "klinker": 0.35,
+  "putzfarben": [
+   "#f3f0ea",
+   "#ece6da",
+   "#f1ead8"
+  ],
+  "klinkerfarben": [
+   "#d6c08e",
+   "#c8ad7a",
+   "#b0603f"
+  ]
+ },
  "Fasanenweg": {},
  "Finkenweg": {},
  "Fuchspfad": {},
