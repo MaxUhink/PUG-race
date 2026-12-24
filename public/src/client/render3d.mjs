@@ -36,9 +36,9 @@ const LV = [
   { dpr: 1.35, far: 330, shadows: true, map: 1024, nah: 45, lod: 20, viele: 6, garten: true },
   { dpr: 1.0, far: 230, shadows: false, map: 0, nah: 0, lod: 12, viele: 3, garten: true },
   { dpr: 0.75, far: 150, shadows: false, map: 0, nah: 0, lod: 0, viele: 0, garten: false }];
-const Q = { lvl: 0, ema: 16, bad: 0, t: 0, fix: false, lahm: 0, zu: 0, probe: false, getestet: false, fein: false };      // fein: starke Geräte zeichnen auf „Hoch“ noch schärfer
+const Q = { lvl: 0, ema: 16, bad: 0, t: 0, fix: false, lahm: 0, zu: 0, probe: false, getestet: false, ruhe: 0, takt: 16.7, fein: false };      // takt = Bildschirmtakt ohne Spiel (Stromsparmodus: 33 ms)      // fein: starke Geräte zeichnen auf „Hoch“ noch schärfer
 const heute = () => new Date().toDateString();
-const gebremst = () => { try { const [d, l] = (localStorage.getItem('ur-q4r') || '').split('|'); return d === heute() ? Math.min(3, +l || 0) : 0; } catch { return 0; } };      // Stufe, auf die heute im Rennen zurückgeschaltet wurde
+const gebremst = () => { try { const [d, l] = (localStorage.getItem('ur-q4s') || '').split('|'); return d === heute() ? Math.min(3, +l || 0) : 0; } catch { return 0; } };      // Stufe, auf die heute im Rennen zurückgeschaltet wurde
 export function setQuality(v) {       // 'auto' oder 0…3
   Q.fix = v !== 'auto' && v !== null && v !== undefined; Q.bad = 0; Q.ema = 16; Q.lahm = Q.zu = 0; Q.fein = false; Q.getestet = false;
   try { Q.lvl = Q.fix ? Math.min(3, Math.max(0, +v || 0)) : Math.min(3, Math.max(0, +localStorage.getItem('ur-q4') || 0)); } catch { Q.lvl = Q.fix ? +v || 0 : 0; }
@@ -50,12 +50,13 @@ try { setQuality(localStorage.getItem('ur-gfx') ?? 'auto'); } catch { setQuality
 function adapt() {
   const now = performance.now(); let dt = now - (Q.t || now); Q.t = now;
   if (Q.fix || Q.probe || dt <= 0 || document.hidden) return;
+  if (now < Q.ruhe) { Q.bad = 0; Q.ema = 16; return; }      // kurz nach dem Start wird noch geladen: das ist kein Zeichen für ein schwaches Gerät
   if (dt > 250) { if (++Q.lahm < 4 || dt > 6000) return; } else Q.lahm = 0;      // einzelne Pausen (Tabwechsel, Laden) zählen nicht, dauerhaft langsame Geräte schon
 
   Q.ema += (dt - Q.ema) * 0.08;
-  Q.bad = Q.ema > (Q.fein ? 19.5 : 25) ? Q.bad + dt : Math.max(0, Q.bad - dt * 0.5);
+  Q.bad = Q.ema > Math.max(Q.fein ? 19.5 : Q.lvl === 2 ? 36 : 25, Q.takt * 1.4) ? Q.bad + dt : Math.max(0, Q.bad - dt * 0.5);
   if (Q.bad > 1500 && Q.fein) { Q.fein = false; Q.bad = 0; Q.ema = 16; try { localStorage.setItem('ur-fein0', heute()); } catch {} }      // zuerst nur die Extra-Schärfe zurücknehmen
-  else if (Q.bad > 1500 && Q.lvl < 3) { Q.lvl++; Q.bad = 0; Q.ema = 16; try { localStorage.setItem('ur-q4', Q.lvl); localStorage.setItem('ur-q4r', heute() + '|' + Q.lvl); } catch {} }
+  else if (Q.bad > 1500 && Q.lvl < 3) { Q.lvl++; Q.bad = 0; Q.ema = 16; try { localStorage.setItem('ur-q4', Q.lvl); localStorage.setItem('ur-q4s', heute() + '|' + Q.lvl); } catch {} }
   Q.zu = Q.lvl === 3 && Q.ema > 90 ? Q.zu + dt : 0;
 }
 
@@ -751,7 +752,7 @@ export function createRenderer3D(canvas, world, course) {
     v3.set(x, 0, y).project(camera); return { x: (v3.x + 1) / 2 * W, y: (1 - v3.y) / 2 * H };
   }
   const info = () => ({ q: Q.lvl, calls: gl.info.render.calls, tris: gl.info.render.triangles, tex: gl.info.memory.textures });
-  const reset = () => { cam.init = false; cam.posInit = false; cam.yaw = undefined; };
+  const reset = () => { Q.ruhe = Math.max(Q.ruhe, performance.now() + 6000); cam.init = false; cam.posInit = false; cam.yaw = undefined; };
   // Grafiktest in der Lobby: ein paar Bilder an drei Stellen der Strecke zeichnen und die Zeit bis zum fertigen Bild messen. So startet jedes
   // Gerät gleich auf der passenden Stufe. Nebenbei sind danach alle Shader übersetzt und Texturen geladen (kein Stocken beim Start).
   async function probe(weiter) {
@@ -759,27 +760,33 @@ export function createRenderer3D(canvas, world, course) {
     const me = { id: 'probe', kind: 'auto', name: '', color: '#1e88e5', x: 0, y: 0, vx: 0, vy: 0, heading: 0, speed: 0, next: -1, slip: 0, flags: 0, lap: 0, onRoad: true }, feld = new Map([['probe', me]]);
     for (let i = 1; i <= 12; i++) feld.set('p' + i, { ...me, id: 'p' + i, kind: ['auto', 'sport', 'moto', 'horse'][i % 4], color: ['#e53935', '#43a047', '#fdd835'][i % 3] });
     const sess = { me, race: { cars: feld, phase: 'running', countdown: 0 }, boxes: course.boxes || [], taken: new Set(), soon: new Set(), bananas: [], rockets: [], srk: [], balls: [], ballPos: b => b, openSet: new Set() };
-    const bild = i => {
-      const s = R ? R.length * ((i % 3) * 0.33 + 0.02) : 0, P = d => R ? R.pointAt((s + d) % R.length) : { x: d, y: 0, tx: 1, ty: 0 }; let k = 0;
-      for (const c of feld.values()) { const p = P(k * 3.5), q = k++ ? (k % 2 ? 2 : -2) : 0; c.x = p.x - p.ty * q; c.y = p.y + p.tx * q; c.heading = Math.atan2(p.ty, p.tx); }
-      if (i % 3 !== bild.alt) { bild.alt = i % 3; reset(); }
-      const t0 = performance.now(); render(sess); ctx.readPixels(0, 0, 1, 1, ctx.RGBA, ctx.UNSIGNED_BYTE, px); return performance.now() - t0;
+    const stelle = u => { const s = R ? R.length * u : 0, P = d => R ? R.pointAt((s + d) % R.length) : { x: d, y: 0, tx: 1, ty: 0 }; let k = 0;
+      for (const c of feld.values()) { const p = P(k * 3.5), q = k++ ? (k % 2 ? 2 : -2) : 0; c.x = p.x - p.ty * q; c.y = p.y + p.tx * q; c.heading = Math.atan2(p.ty, p.tx); } reset(); };
+    const fertig = () => ctx.readPixels(0, 0, 1, 1, ctx.RGBA, ctx.UNSIGNED_BYTE, px), takt = () => new Promise(f => requestAnimationFrame(f));
+    // Echtes Tempo messen: Bilder im normalen Bildschirmtakt zeichnen, am Ende auf die Grafikkarte warten, Zeit durch Anzahl. (Einzelne Bilder zu stoppen
+    // ergab auf einem Pixel 8 Pro „Sparsam“, obwohl es auf „Hoch“ 60 Bilder/s schafft: die Grafikkarte taktet erst unter Dauerlast hoch.)
+    const messen = async () => {
+      for (let i = 0; i < 4; i++) { const t0 = performance.now(); render(sess); fertig(); const d = performance.now() - t0; await takt(); if (!weiter() || document.hidden) return null; if (i === 3 && d > 150) return d; }
+      for (let i = 0; i < 14; i++) { render(sess); await takt(); if (!weiter() || document.hidden) return null; }      // hochtakten lassen
+      fertig(); const N = 36, t0 = performance.now(); for (let i = 0; i < N; i++) { render(sess); await takt(); if (!weiter() || document.hidden) return null; if (performance.now() - t0 > 2500) { fertig(); return (performance.now() - t0) / (i + 1); } }
+      fertig(); return (performance.now() - t0) / N;
     };
     let ms = 0; Q.probe = true;
     try {
-      if (auto) Q.lvl = gebremst();
-      for (;;) {
-        for (let i = 0; i < 3; i++) { ms = bild(i); await pause(); if (!weiter()) return null; }        // Aufwärmen: Shader, Texturen
-        if (!auto) break;
-        const T = []; if (ms > 150) T.push(ms); else for (let i = 0; i < 9; i++) { T.push(bild(i)); await pause(); if (!weiter()) return null; }
-        T.sort((a, b) => a - b); ms = T[T.length >> 1];
-        if (Q.lvl === 0 && ms <= 9) { try { Q.fein = localStorage.getItem('ur-fein0') !== heute(); } catch {} }
-        if (ms <= 19 || Q.lvl === 3) break; Q.lvl++;
+      stelle(0.02);
+      if (!auto) { for (const u of [0.02, 0.35, 0.68]) { stelle(u); render(sess); fertig(); await pause(); if (!weiter()) return null; } }
+      else {
+        const L = []; let v0 = await takt(); for (let i = 0; i < 15; i++) { const v = await takt(); L.push(v - v0); v0 = v; if (!weiter() || document.hidden) return null; }
+        L.sort((a, b) => a - b); Q.takt = Math.max(8, Math.min(34, L[7]));
+        Q.fein = false; Q.lvl = Math.max(0, gebremst() - 1);
+        for (;;) { ms = await messen(); if (ms === null) return null; if (ms <= Math.max(Q.lvl === 2 ? 30 : 22, Q.takt * 1.25) || Q.lvl === 3) break; Q.lvl++; }
+        let darf = false; try { darf = localStorage.getItem('ur-fein0') !== heute(); } catch {}
+        if (Q.lvl === 0 && ms <= 18 && darf) { Q.fein = true; const f = await messen(); if (f === null) return null; Q.fein = f <= 18; }      // Reserve? Dann noch schärfer
       }
       if (auto) { Q.getestet = true; try { localStorage.setItem('ur-q4', Q.lvl); } catch {} }
       return { lvl: Q.lvl, ms: Math.round(ms * 10) / 10 };
     } catch (e) { console.warn('Grafiktest', e); if (auto) Q.lvl = vorher; return null; }
-    finally { Q.probe = false; Q.t = 0; Q.bad = 0; Q.ema = 16; for (const [id, o] of cars) { scene.remove(o.grp); cars.delete(id); } reset(); cam.init = false; }
+    finally { Q.probe = false; Q.t = 0; Q.bad = 0; Q.ema = 16; Q.ruhe = performance.now() + 3000; for (const [id, o] of cars) { scene.remove(o.grp); cars.delete(id); } reset(); cam.init = false; }
   }
   const API = { strasse: '', render, reset, info, probe, is3d: true, toggleDebug: () => false, cam, screenToWorld, worldToScreen, angle: () => cam.a || 0 };
   return API;
