@@ -1,4 +1,5 @@
 import { buildWorld } from '../shared/world.mjs';
+import { breite, hoehe, versatz, tastaturZu, startSicht } from './sicht.mjs';
 import { buildCourse } from '../shared/course.mjs';
 import { courseConfig } from '../shared/config.mjs';
 import { LocalSession, NetSession, PracticeSession } from './session.mjs';
@@ -242,6 +243,7 @@ function warm(st) {
   } catch (e) { console.warn('Vorbereitung fehlgeschlagen', e); } }, { timeout: 3000 });
 }
 function setupGame(course) {
+  tastaturZu();
   freePreviews();
   state.course = course; state.world = course.world;
   state.renderer = createRenderer($('game'), state.world, course);     // einmal pro Strecke vorbereitet (Bäume, Dächer, Kacheln)
@@ -251,7 +253,7 @@ function setupGame(course) {
   $('help').classList.remove('hidden');
 }
 function startLoop() {
-  if (state.running) return; state.running = true; state.last = performance.now();
+  if (state.running) return; state.running = true; startSicht(); state.last = performance.now();
   const messen = createMessung(m => { if (state.net?.open) state.net.send(m); }, () => state.renderer?.is3d ? getQuality() : 4);
   requestAnimationFrame(function frame(now) {
     const dt = Math.min((now - state.last) / 1000, 0.1); state.last = now;
@@ -267,7 +269,7 @@ function overviewView(course) {
     for (const sg of course.route.segs) for (const [x, y] of [[sg.ax, sg.ay], [sg.bx, sg.by]]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
     course._bb = [x0 - 40, y0 - 40, x1 + 40, y1 + 40];
   }
-  const bb = course._bb, W = innerWidth, H = innerHeight, mx = 140, mt = 120, mb = 20, uw = W - 2 * mx, uh = H - mt - mb;
+  const bb = course._bb, W = breite(), H = hoehe(), mx = 140, mt = 120, mb = 20, uw = W - 2 * mx, uh = H - mt - mb;
   const ppm = Math.min(uw / (bb[2] - bb[0]), uh / (bb[3] - bb[1])), cx = (bb[0] + bb[2]) / 2, cy = (bb[1] + bb[3]) / 2;
   return { ppm, x: cx, y: cy - (mt + uh / 2 - H / 2) / ppm, labelPx: Math.max(11, Math.min(18, H / 40)) };
 }
@@ -276,6 +278,7 @@ function tickGame(dt) {
   const done = !!car.finished;       // im Ziel: Fahrzeug bleibt stehen, Anzeige wechselt auf die Tafelansicht
   document.body.classList.toggle('done', done);
   let inp = state.readInput();
+  if (inp.aim) inp.aim.y -= versatz();
   if (inp.aim && !done) {              // Maus-/Finger-Steuerung: Zielpunkt auf dem Bildschirm -> Lenkung und Gas
     const w = state.renderer.screenToWorld(inp.aim.x, inp.aim.y), sc = state.renderer.worldToScreen(car.x, car.y);
     if (w && sc) inp = aimToInput(car, w, Math.hypot(inp.aim.x - sc.x, inp.aim.y - sc.y), inp.aim, inp);
@@ -452,6 +455,7 @@ function startOnline() {
     }
   });
   state.net = net;
+  fetch('version.json', { cache: 'no-cache' }).then(r => r.json()).then(v => { document.getElementById('fassung').textContent = 'Fassung ' + v.commit; }).catch(() => {});
   beiRueckkehr(sek => { if (joined && sek > 15) net.reconnect(); });      // nach langer Pause ist die alte Verbindung meist tot, auch wenn der Browser sie noch für offen hält
   const sendJoin = () => net.send({ t: 'join', name: $('nameIn').value.trim() || 'Fahrer', color: myColor, kind: myKind, token, say: $('sayIn').value.trim() });
   $('joinBtn').addEventListener('click', () => { if (document.body.classList.contains('c-tilt')) askTiltPermission(); });

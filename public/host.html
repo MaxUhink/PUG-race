@@ -52,7 +52,7 @@
     <ul id="sayList" class="saylist"></ul><button id="sayAll" class="btn small grey">Alle freigeben</button></div>
   <div id="totBox" class="hidden"><h2>🏅 Gesamtwertung (<span id="totN">0</span> Rennen)</h2><div id="totList"></div>
     <button id="totReset" class="btn small grey">Gesamtwertung zurücksetzen</button></div>
-  <p id="err" class="err"></p>
+  <p id="err" class="err"></p><p id="fassung" class="muted" style="font-size:13px"></p>
 </div></div>
 <div id="tv" class="hidden">
   <canvas id="tvmap"></canvas><canvas id="tvmap3d" class="hidden"></canvas>
@@ -94,6 +94,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 let net, authed = false, lobby = null, pod = null, settingsLocked = false;
 $('pw').value = sessionStorage.getItem('ur-hostpw') || '';
 $('link').textContent = location.origin + '/';
+fetch('version.json', { cache: 'no-cache' }).then(r => r.json()).then(v => { document.getElementById('fassung').textContent = 'Fassung ' + v.commit; }).catch(() => {});
 const login = () => { $('loginErr').textContent = ''; net.send({ t: 'host', pass: $('pw').value }); };
 net = createNet(m => {
   switch (m.t) {

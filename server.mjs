@@ -16,6 +16,7 @@ import { COURSES } from './public/src/shared/config.mjs';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const PORT = parseInt(process.env.PORT, 10) || 8080;
 const MIME = { '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
+const FASSUNG = { commit: (process.env.RENDER_GIT_COMMIT || '').replace(/[^0-9a-f]/gi, '').slice(0, 7) || 'lokal', seit: new Date().toISOString() };      // Render setzt RENDER_GIT_COMMIT: zeigt, welche Fassung wirklich läuft
 const hostPassword = process.env.HOST_PASSWORD || Math.random().toString(36).slice(2, 8);
 
 const map = JSON.parse(fs.readFileSync(path.join(ROOT, 'map_data.json'), 'utf8'));
@@ -28,6 +29,7 @@ for (const { id } of COURSES) { try { room.courseFor(id); } catch (e) { console.
 const server = http.createServer((req, res) => {
   let p; try { p = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400); return res.end(); }
   if (p === '/healthz') { res.writeHead(200); return res.end('ok'); }
+  if (p === '/version.json') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }); return res.end(JSON.stringify(FASSUNG)); }
   if (p === '/models.json') {                // eigene Fahrzeug-Modelle: public/models/<art>.glb (bis 3 MB)
     return fs.readdir(path.join(ROOT, 'models'), (e, l) => {
       const out = {}; for (const f of l || []) { const m = /^([a-z]+)\.glb$/.exec(f); if (m) { try { const s = fs.statSync(path.join(ROOT, 'models', f)); if (s.size <= 3e6) out[m[1]] = s.size; } catch { /* egal */ } } }

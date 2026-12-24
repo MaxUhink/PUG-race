@@ -1,5 +1,6 @@
 // 3D-Darstellung mit Three.js. Spiellogik bleibt flach (x, y in Metern); hier: Welt-x -> 3D-x, Welt-y -> 3D-z, oben = 3D-y.
 // Gleiche Schnittstelle wie der 2D-Renderer: render(session, hud, view), reset(), screenToWorld(), worldToScreen(), angle().
+import { breite, hoehe } from './sicht.mjs';
 import * as THREE from 'three';
 import { ITEMS } from '../shared/items.mjs';
 import { kidsAt, KID, PLACE_ICON } from '../shared/places.mjs';
@@ -508,7 +509,7 @@ export function createRenderer3D(canvas, world, course) {
   let lastT = performance.now(), W = 0, H = 0, pr = 0;
 
   function resize() {
-    const p = Math.min(devicePixelRatio || 1, LV[Q.lvl].dpr), w = innerWidth, h = innerHeight;
+    const p = Math.min(devicePixelRatio || 1, LV[Q.lvl].dpr), w = breite(), h = hoehe();
     if (p !== pr || w !== W || h !== H) { pr = p; W = w; H = h; gl.setPixelRatio(p); gl.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
   }
 

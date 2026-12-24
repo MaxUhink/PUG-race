@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, interactive-widget=resizes-content">
 <title>3D – Ustinov-Rennen</title>
 <meta name="claude:search" content="Top-down 2D multiplayer racing game for a school class on the real street map around the Peter-Ustinov-Gesamtschule in Monheim am Rhein: lobby, teacher-controlled start, items, live standings and a podium ceremony. Keyboard, touch buttons or a virtual steering wheel.">
 <link rel="stylesheet" href="ui.css">
@@ -136,7 +136,12 @@
   @media (min-height: 600px) { #joinBtn { position: sticky; bottom: 10px; z-index: 3; box-shadow: 0 6px 22px rgba(0,0,0,.55); } }      /* immer sichtbar, auch wenn das Formular länger als der Bildschirm ist */
   @media (min-width: 900px) { #lobby > .card { width: min(820px, 100%); } #lobby .kinds { grid-template-columns: repeat(8, minmax(0, 1fr)); } #lobby .kb { font-size: 12px; padding: 8px 2px; white-space: nowrap; } }
   @media (max-height: 480px) { #lobby .logoPlate, #lobby .motto { display: none; } body.touch #zoomIn, body.touch #zoomOut { right: 206px; } body.touch #zoomIn { top: 14px; } body.touch #zoomOut { top: 66px; } }      /* Handy quer: Zoom neben die Minikarte, sonst liegt „Gas“ darüber */
-  @media (max-width: 520px) and (orientation: portrait) { body.touch #street { left: auto; right: 72px; top: 140px; transform: none; font-size: 15px; padding: 3px 10px; } body.touch #rotHint { top: 38%; } body.touch #dim { left: 168px !important; } }
+  @media (max-width: 520px) and (orientation: portrait) {        /* Handy hochkant: rechts eine Knopfspalte, Minikarte daneben, Texte darunter */
+    body.touch #mini { width: min(110px, 26vw); height: min(110px, 26vw); }
+    body.touch #hud { max-width: calc(100vw - 14px - 26vw - 8px - 72px - 8px); box-sizing: border-box; font-size: clamp(13px, 4vw, 16px); padding: 6px 10px; } body.touch.swap #hud { max-width: none; }
+    body.touch #dim { left: auto !important; right: 14px !important; top: 226px; }
+    body.touch #street, body.touch #sbBack { left: auto; right: 72px; top: calc(min(110px, 26vw) + 30px); transform: none; font-size: 15px; padding: 3px 10px; max-width: calc(100vw - 72px - 136px); } body.touch #sbBack { max-width: none; padding: 8px 12px; margin: 0; }
+    body.touch #rotHint { top: max(38%, 282px); font-size: 13px; } body.touch #toast { white-space: normal; width: max-content; max-width: calc(100vw - 90px); font-size: 17px; top: 190px; left: 12px; transform: none; } }
   /* ---- Tasten belegen / verschieben ---- */
   body:not(.touch) .touchOnly, body.touch .pcOnly { display: none !important; }
   #keysList .krow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,.12); font-weight: 700; }
@@ -228,6 +233,7 @@
     <h2>In der Lobby (<span id="cnt">0</span>)</h2><ul id="plist" class="plist"></ul>
     <p class="muted" style="margin-top:14px">PC: Pfeiltasten (↓ = Bremse, danach rückwärts) und Leertaste für das Item (Tasten frei belegbar) – oder Maus. ↺ oben rechts: zurück zum letzten Checkpoint.</p>
   </div>
+<p id="fassung" class="muted" style="text-align:center;font-size:12px;margin:14px 0 0"></p>
 </div></div>
 <div id="keysPanel" class="panel hidden" style="z-index:60;background:rgba(10,18,28,.9)"><div class="card" style="max-height:92vh;overflow:auto">
   <h1>⌨️ Tasten belegen</h1><p class="muted">Auf eine Aktion tippen, dann die neue Taste drücken. Esc bricht ab. Deine Wahl wird in diesem Browser gespeichert.</p>

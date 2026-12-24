@@ -1,4 +1,5 @@
 // Canvas-Rendering. Alle Zeichnungen in Weltmeter-Koordinaten (Kamera = Transform).
+import { breite, hoehe } from './sicht.mjs';
 import { zoom } from './zoom.mjs';
 import { hopOf } from './session.mjs';
 import { soccerStations, STATION_R } from '../shared/arena.mjs';
@@ -59,7 +60,7 @@ export function createRenderer(canvas, world, course) {
 
   function resize() {
     const dpr = Math.min(devicePixelRatio || 1, Q.dpr);
-    const w = Math.floor(innerWidth * dpr), h = Math.floor(innerHeight * dpr);
+    const w = Math.floor(breite() * dpr), h = Math.floor(hoehe() * dpr);
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     return dpr;
   }
@@ -170,7 +171,7 @@ export function createRenderer(canvas, world, course) {
     if (view) { cam.x = view.x; cam.y = view.y; cam.ppm = view.ppm; cam.init = true; }       // Tafel-Ansicht: feste Kamera über der ganzen Strecke
     else {
       const sp = Math.min(Math.hypot(car.vx, car.vy) / PHYS.maxSpeed, 1);
-      const targetPpm = (innerHeight / (80 + 55 * sp)) * ZOOM2D[zoom.get()];
+      const targetPpm = (hoehe() / (80 + 55 * sp)) * ZOOM2D[zoom.get()];
       cam.ppm += (targetPpm - cam.ppm) * 0.05;
       const lx = car.x + car.vx * 0.35, ly = car.y + car.vy * 0.35;
       cam.x += (lx - cam.x) * 0.15; cam.y += (ly - cam.y) * 0.15;
