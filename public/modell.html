@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Modell-Prüfer – Ustinov-Rennen</title>
+<link rel="stylesheet" href="ui.css">
+<style>
+body { margin: 0; background: #1b2a3d; color: #fff; font: 17px/1.45 system-ui, "Segoe UI", Arial, sans-serif; }
+main { max-width: 860px; margin: 0 auto; padding: 14px 14px 40px; } h1 { font-size: 26px; margin: 4px 0; } h2 { font-size: 19px; margin: 24px 0 6px; }
+#view { display: block; width: 100%; height: clamp(240px, 58vw, 440px); border-radius: 14px; background: #8fb8dc; touch-action: pan-y; }
+.bar { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0; align-items: center; } .bar > * { margin: 0; }
+.bar .btn { width: auto; flex: 1 1 200px; font-size: 17px; padding: 12px; text-align: center; } select { font: 700 17px system-ui; padding: 11px; border-radius: 12px; border: 0; flex: 1 1 160px; }
+#file { position: absolute; width: 1px; height: 1px; opacity: 0; } #file:focus-visible + label { outline: 3px solid #ffd54f; outline-offset: 3px; }
+#rep { list-style: none; padding: 0; margin: 10px 0; } #rep li { padding: 7px 10px; margin: 5px 0; border-radius: 10px; background: rgba(255,255,255,.08); } #rep .no { background: rgba(239,83,80,.35); } #rep .warn { background: rgba(255,193,7,.25); }
+a { color: #ffd54f; } code { background: rgba(255,255,255,.14); padding: 1px 5px; border-radius: 5px; } ol li, ul.t li { margin: 6px 0; }
+.sw { width: 36px; height: 36px; }
+</style></head>
+<body><main>
+<h1>🧊 Modell-Prüfer</h1>
+<p>Zeigt eine <code>.glb</code>-Datei aus Blender so, wie sie im Spiel aussieht. Die Datei bleibt auf deinem Gerät, es wird nichts hochgeladen.</p>
+<div class="bar">
+  <input type="file" id="file"><label class="btn" for="file">📂 Datei wählen</label>
+  <button class="btn grey" id="demo">🚗 Beispiel ansehen</button>
+  <select id="kind" aria-label="Fahrzeugart"></select>
+</div>
+<canvas id="view" aria-label="3D-Vorschau"></canvas>
+<div class="bar"><div class="swatches" id="cols"></div><label class="chk" style="margin:0"><input type="checkbox" id="drive" checked> Räder drehen</label><label class="chk" style="margin:0"><input type="checkbox" id="line"> Kontur (eigenes Auto)</label></div>
+<p class="muted">Dein Modell steht am gelben Pfeil, daneben das bisherige Fahrzeug. Der Pfeil zeigt nach vorn. Zum Drehen über das Bild wischen.</p>
+<ul id="rep" aria-live="polite"></ul>
+<div id="next" hidden>
+  <h2>Ins Spiel bringen</h2>
+  <ol>
+    <li><button class="btn small" id="save" style="display:inline-block;width:auto;margin:0;padding:8px 14px"></button> Der Dateiname bestimmt, welches Fahrzeug ersetzt wird.</li>
+    <li>Die Datei auf GitHub in den Ordner <a href="https://github.com/MaxUhink/PUG-race/upload/main/public/models" target="_blank" rel="noopener">public/models</a> hochladen (Commit changes).</li>
+    <li>Auf Render <b>Manual Deploy → Deploy latest commit</b>.</li>
+  </ol>
+  <p class="muted">Zurück zum alten Fahrzeug: die Datei auf GitHub wieder löschen und neu deployen.</p>
+</div>
+<h2>So baust du ein Modell in Blender</h2>
+<ul class="t">
+  <li><b>Vorne</b> ist +X oder −Y. Größe, Mitte und Boden passt das Spiel selbst an.</li>
+  <li><b>Spielerfarbe:</b> Das Material muss <code>Lack</code> heißen. Alle anderen Materialien behalten ihre Farbe.</li>
+  <li><b>Räder:</b> Jedes Rad ist ein eigenes Objekt, dessen Name mit <code>Rad</code> beginnt, z. B. <code>Rad_VL</code>. Dann dreht es sich.</li>
+  <li><b>Tiere:</b> Beine heißen <code>Bein_1</code> … <code>Bein_4</code>, der Schweif <code>Schweif</code>.</li>
+  <li><b>Sparsam:</b> möglichst unter 3 000 Dreiecke und 500 KB, weil bis zu 30 Fahrzeuge gleichzeitig fahren.</li>
+  <li><b>Export:</b> Datei → Exportieren → glTF 2.0, Format „glTF Binary (.glb)“, „Modifikatoren anwenden“ an, „Komprimierung“ aus.</li>
+</ul>
+<p>Zum Umbauen: <a href="models/beispiel.glb" download>Beispielauto (.glb)</a>, in Blender mit Datei → Importieren → glTF öffnen.</p>
+</main>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+<script type="module">
+import * as THREE from 'three';
+import { makeVehicle, makeOutline, animateVehicle, builtInSize, useModel, MODEL_KINDS } from './src/client/models3d.mjs';
+import { parseModel, LIMITS } from './src/client/blender.mjs';
+import { KINDS } from './src/client/vehicles.mjs';
+const $ = id => document.getElementById(id), COLS = ['#e53935', '#1e88e5', '#43a047', '#fdd835', '#8e24aa'];
+let color = COLS[0], buf = null, fname = '', model = null, mineG = null, oldG = null, outG = null, yaw = -0.8, drag = null, turn = 0;
+const gl = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true }), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(36, 2, 0.1, 100);
+gl.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); scene.background = new THREE.Color('#9cc3e4');
+scene.add(new THREE.HemisphereLight('#ffffff', '#887766', 1.5)); const sun = new THREE.DirectionalLight('#fff3dd', 1.8); sun.position.set(4, 10, 6); scene.add(sun);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(9, 48), new THREE.MeshLambertMaterial({ color: '#5f6670' })); floor.rotation.x = -Math.PI / 2; floor.position.y = -0.01; scene.add(floor);
+const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.9, 3), new THREE.MeshBasicMaterial({ color: '#ffd54f' })); arrow.rotation.z = -Math.PI / 2; arrow.scale.z = 0.15; arrow.position.set(3.4, 0.1, 0); scene.add(arrow);
+const outMat = new THREE.MeshBasicMaterial({ color: '#00e5ff', side: THREE.BackSide });
+$('kind').innerHTML = MODEL_KINDS.map(k => `<option value="${k}">${KINDS[k]?.icon || ''} ${KINDS[k]?.name || k}</option>`).join('');
+for (const c of COLS) { const b = document.createElement('button'); b.className = 'sw' + (c === color ? ' sel' : ''); b.style.background = c; b.setAttribute('aria-label', 'Farbe ' + c); b.onclick = () => { color = c; for (const x of $('cols').children) x.classList.toggle('sel', x === b); build(); }; $('cols').append(b); }
+
+function build() {
+  for (const g of [mineG, oldG, outG]) if (g) scene.remove(g); mineG = outG = null;
+  const k = $('kind').value; useModel(k, null); oldG = makeVehicle(k, color); oldG.position.z = model ? 1.9 : 0; scene.add(oldG);
+  if (model) { useModel(k, model); mineG = makeVehicle(k, color); mineG.position.z = -1.9; scene.add(mineG); outG = makeOutline(mineG, outMat); outG.position.copy(mineG.position); scene.add(outG); }
+  arrow.position.z = model ? -1.9 : 0;
+}
+const f = (x, n = 1) => x.toFixed(n).replace('.', ','), num = n => n.toLocaleString('de-DE');
+function report(err) {
+  const L = [], add = (cls, t) => L.push([cls, t]);
+  $('next').hidden = !model;
+  if (err) add('no', '❌ ' + err);
+  else if (model) {
+    const i = model.info, k = $('kind').value;
+    add('', `✅ ${fname} lässt sich verwenden (${num(Math.max(1, Math.round(buf.byteLength / 1000)))} KB).`);
+    add(i.tris > LIMITS.goodTris ? 'warn' : '', `${i.tris > LIMITS.goodTris ? '⚠️' : '✅'} ${num(i.tris)} Dreiecke${i.tris > LIMITS.goodTris ? ` – mehr als die empfohlenen ${num(LIMITS.goodTris)}, kann auf älteren iPads ruckeln.` : '.'}`);
+    if (buf.byteLength > LIMITS.goodBytes) add('warn', '⚠️ Mehr als 500 KB: Bei 30 Geräten im Schul-WLAN dauert das Laden länger.');
+    if (i.texMax > LIMITS.goodTex) add('warn', `⚠️ Bild-Textur mit ${i.texMax} Pixeln – 1024 reichen.`);
+    add(i.lack.length ? '' : 'warn', i.lack.length ? '✅ Spielerfarbe auf Material „' + i.lack.join('“, „') + '“.' : `⚠️ Kein Material heißt „Lack“: Alle Kinder hätten dieselbe Farbe. Vorhanden: ${i.materials.join(', ')}.`);
+    if (i.wheels) add('', `✅ ${i.wheels} drehende Räder.`); if (i.legs) add('', `✅ ${i.legs} bewegte Beine.`); if (i.tail) add('', '✅ Schweif bewegt sich.');
+    if (i.warn.includes('wheel')) add('warn', '⚠️ Ein Rad-Objekt ist von der Seite nicht rund (z. B. mehrere Räder in einem Objekt). Es dreht sich nicht. In Blender: Bearbeitungsmodus → P → Nach losen Teilen.');
+    if (i.warn.includes('skin')) add('warn', '⚠️ Knochen (Armature) werden nicht unterstützt: Das Modell steht in seiner Grundhaltung.');
+    add('', `📐 Größe im Spiel: ${f(i.size.x)} m lang, ${f(i.size.z)} m breit, ${f(i.size.y)} m hoch${i.turned ? ' (automatisch gedreht)' : ''}. Zeigt der gelbe Pfeil nicht nach vorn, drehe das Modell in Blender.`);
+    $('save').textContent = `💾 Als ${k}.glb speichern`;
+  }
+  $('rep').replaceChildren(...L.map(([c, t]) => { const li = document.createElement('li'); if (c) li.className = c; li.textContent = t; return li; }));
+}
+async function check() {
+  let err = ''; model = null;
+  if (buf) try { model = await parseModel(buf, builtInSize($('kind').value)); } catch (e) { err = e.message; }
+  build(); report(err); window.__check = { info: model?.info, err };
+}
+$('file').onchange = async e => { const x = e.target.files[0]; if (!x) return; fname = x.name; buf = await x.arrayBuffer(); check(); e.target.value = ''; };
+$('demo').onclick = async () => { fname = 'beispiel.glb'; buf = await (await fetch('models/beispiel.glb')).arrayBuffer(); check(); };
+$('kind').onchange = check;
+$('save').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([buf], { type: 'model/gltf-binary' })); a.download = $('kind').value + '.glb'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+$('view').onpointerdown = e => { drag = e.clientX; $('view').setPointerCapture(e.pointerId); };
+$('view').onpointermove = e => { if (drag !== null) { yaw += (e.clientX - drag) * 0.01; drag = e.clientX; turn = performance.now(); } };
+$('view').onpointerup = $('view').onpointercancel = () => (drag = null);
+function frame() {
+  requestAnimationFrame(frame); const w = $('view').clientWidth, h = $('view').clientHeight, now = performance.now(), t = now / 1000;
+  const s = gl.getSize(new THREE.Vector2()); if (s.x !== w || s.y !== h) { gl.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+  if (drag === null && now - turn > 4000 && !matchMedia('(prefers-reduced-motion: reduce)').matches) yaw += 0.004;
+  const d = (model ? 11.5 : 9) * Math.max(1, 1.25 / cam.aspect); cam.position.set(Math.cos(yaw) * d, d * 0.42, Math.sin(yaw) * d); cam.lookAt(0, 0.7, 0);
+  const k = $('kind').value, v = $('drive').checked ? 6 : 0; if (mineG) animateVehicle(mineG, k, t, v); if (oldG) animateVehicle(oldG, k, t, v);
+  if (outG) outG.visible = $('line').checked;
+  gl.render(scene, cam);
+}
+check(); frame();
+</script></body></html>

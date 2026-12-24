@@ -1,4 +1,4 @@
-// Low-Poly-3D-Fahrzeuge, im Code gebaut (keine Dateien zu laden).
+// Low-Poly-3D-Fahrzeuge, im Code gebaut. Liegt in public/models/ eine passende .glb-Datei (z. B. auto.glb aus Blender), wird sie stattdessen benutzt.
 // Koordinaten: Fahrtrichtung = +x, oben = +y, Boden bei y = 0. Länge ca. 4,2 m, Breite ca. 1,9 m (gleich für alle).
 import * as THREE from 'three';
 
@@ -113,20 +113,48 @@ const BUILD = {
   }
 };
 
+// ---- Eigene Modelle (public/models/<art>.glb) ----
+export const MODEL_KINDS = Object.keys(BUILD);
+const own = new Map(); let loading = null;
+const builtIn = (kind, color) => { const g = new THREE.Group(); (BUILD[kind] || BUILD.auto)(g, color); return g; };
+export const builtInSize = kind => new THREE.Box3().setFromObject(builtIn(kind, '#e53935')).getSize(new THREE.Vector3());
+export const hasOwnModel = kind => own.has(kind);
+export const useModel = (kind, model) => { if (model) own.set(kind, model); else own.delete(kind); };   // auch für die Prüfseite modell.html
+export function loadModels() {               // einmal je Seite; Fehler sind nie schlimm: dann bleibt das eingebaute Fahrzeug
+  return loading ||= (async () => {
+    const list = await (await fetch('./models.json')).json(), kinds = MODEL_KINDS.filter(k => list[k]);
+    if (!kinds.length) return;
+    const { parseModel } = await import('./blender.mjs');
+    await Promise.all(kinds.map(async k => {
+      try { const r = await fetch('./models/' + k + '.glb'); if (!r.ok) throw new Error('HTTP ' + r.status); own.set(k, await parseModel(await r.arrayBuffer(), builtInSize(k))); }
+      catch (e) { console.warn(`Modell ${k}.glb wird nicht benutzt:`, e.message); }
+    }));
+  })().catch(e => console.warn('Eigene Modelle nicht geladen:', e.message));
+}
+
 export function makeVehicle(kind, color) {
-  const g = new THREE.Group();
-  (BUILD[kind] || BUILD.auto)(g, color || '#e53935');
+  color ||= '#e53935'; const g = own.has(kind) ? own.get(kind).make(color) : builtIn(kind, color);
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   return g;
 }
 
-// Kleine Bewegungen (Beine, Schweif), nur Aussehen
+// Leuchtende Kontur um ein Fahrzeug (vergrößerte Rückseiten in Signalfarbe)
+export function makeOutline(body, material) {
+  if (body.userData.blend) { const g = new THREE.Group(); g.add(new THREE.Mesh(body.userData.blend.outline, material)); return g; }
+  const out = body.clone(true);
+  out.traverse(m => { if (m.isMesh) { m.material = material; m.castShadow = false; m.scale.x += 0.16; m.scale.y += 0.16; m.scale.z += 0.16; } });   // jedes Teil um ~8 cm dicker
+  return out;
+}
+
+// Kleine Bewegungen (Räder eigener Modelle, Beine, Schweif), nur Aussehen
 export function animateVehicle(g, kind, t, speed) {
-  if (kind !== 'horse' && kind !== 'squirrel' && kind !== 'snail') return;
+  const blend = g.userData.blend;
+  if (blend) { const dt = Math.min(0.1, Math.max(0, t - (g.userData.t ?? t))); g.userData.t = t; for (const w of g.userData.spin) w.h.rotation.z -= speed * dt / w.r; }
+  else if (kind !== 'horse' && kind !== 'squirrel' && kind !== 'snail') return;
   const f = Math.min(1, Math.abs(speed) / 8);
   g.traverse(o => {
     if (o.userData.leg) o.rotation.z = Math.sin(t * 12) * 0.5 * f * o.userData.leg;
     if (o.userData.tail) o.rotation.x = Math.sin(t * 6) * 0.25 * (0.3 + f);
   });
-  if (kind === 'squirrel') g.children[0].position.y = 0.55 + Math.abs(Math.sin(t * 10)) * 0.25 * f;
+  if (kind === 'squirrel' && !blend) g.children[0].position.y = 0.55 + Math.abs(Math.sin(t * 10)) * 0.25 * f;
 }

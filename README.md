@@ -8,6 +8,8 @@ Technik: Three.js (`public/vendor/three.module.js`, r170), 3D-Darstellung in `pu
 
 **Echte Gebäude:** `public/buildings3d.json` enthält das 3D-Gebäudemodell LoD2 (echte Höhen und Dachformen) und Dachfarben aus dem Luftbild, beides von Geobasis NRW unter der Datenlizenz Deutschland – Zero – Version 2.0. Neu laden: GitHub → Actions → „3D-Gebäude laden“ → Run workflow (Skript `scripts/fetch-buildings.mjs`). Fassaden gibt es nicht als offene Daten: Putz, Klinker und Garagen werden als Typen gezeichnet (zufällig verteilt, Schulgebäude orange). Gebäude ohne LoD2-Daten werden wie bisher aus OpenStreetMap geschätzt. Gefahren und gestoßen wird weiter an den OSM-Grundrissen.
 
+**Eigene Fahrzeuge aus Blender:** Eine Datei `public/models/<art>.glb` ersetzt das eingebaute Fahrzeug (`auto`, `sport`, `moto`, `scooter`, `bike`, `horse`, `squirrel`, `snail`). Vorher unter `/modell.html` prüfen: Die Seite zeigt das Modell wie im Spiel und meldet Probleme. Regeln: vorne = +X oder −Y, Material `Lack` = Spielerfarbe, drehende Räder heißen `Rad…` (je Rad ein Objekt), Beine `Bein…`, Schweif `Schweif`; höchstens 3 MB und 20 000 Dreiecke, empfohlen unter 500 KB und 3 000. Fehlerhafte Dateien werden übergangen, dann fährt das eingebaute Fahrzeug. Beispiel: `public/models/beispiel.glb`, erzeugt mit `blender/beispielauto.py`. Lader: `public/src/client/blender.mjs`. Die Fahrphysik bleibt für alle gleich.
+
 **Weitere Funktionen:**
 - **Kollision an echten Grundrissen:** Gestoßen wird an den NRW-Grundrissen (Browser und Server gleich). Grundrisse, die überwiegend auf der (verbreiterten) Spielfahrbahn liegen, z. B. Carports, werden weder gezeichnet noch zum Hindernis.
 - **Fassaden je Straße:** `public/facades.json` listet alle Straßen. Je Straße optional `klinker` (Anteil 0–1), `putzfarben`, `klinkerfarben`. Leere Einträge = Zufall.
@@ -19,18 +21,18 @@ Technik: Three.js (`public/vendor/three.module.js`, r170), 3D-Darstellung in `pu
 - **Item-Boxen:** je Item eine eigene Farbe (⚡ gelb, 🚀 rot, 🌑 lila, 🐏 blau) für Würfel, Lichtsäule und Symbolschild; das Symbolschild wächst mit der Entfernung, damit es früh lesbar ist. Einsammel-Radius 3,6 m.
 - **Leistung:** Häuser und Bäume in 200-m-Kacheln, weit entfernte werden nicht gezeichnet; Server liefert Dateien komprimiert und nur bei Änderung.
 
-Render: eigener Dienst `ustinov-rennen-3d` (Blueprint `render.yaml`), eigenes `HOST_PASSWORD` setzen.
+Render: eigener Dienst `pug-race` (https://pug-race.onrender.com, Blueprint `render.yaml`), eigenes `HOST_PASSWORD` setzen.
 
 ---
 
 ## Spielregeln und Ablauf (wie im 2D-Spiel)
 ## So läuft eine Stunde
-1. **Vorher:** die Adresse des Render-Dienstes (z. B. `https://ustinov-rennen-3d.onrender.com`) einmal aufrufen (der kostenlose Server schläft nach Leerlauf und braucht ca. 1 min zum Aufwachen).
+1. **Vorher:** die Adresse des Render-Dienstes (z. B. `https://pug-race.onrender.com`) einmal aufrufen (der kostenlose Server schläft nach Leerlauf und braucht ca. 1 min zum Aufwachen).
 2. **Lehrkraft (Tafel):** `/host.html` öffnen, Passwort eingeben, Strecke, Runden, Hindernisse (wenig/mittel/viel), Item-Dichte (50/100/150 %) und ggf. Startaufstellung wählen. Siegersprüche freigeben (✓) oder löschen (✕) – nur freigegebene erscheinen bei der Siegerehrung der ersten drei. Der QR-Code führt die Schüler zum Spiel.
 3. **Schüler:** öffnen die Hauptadresse, geben Namen, Farbe, Fahrzeug (Auto, Sportwagen, Motorrad, E-Scooter, Fahrrad, Pferd, Eichhörnchen, Schnecke – nur Aussehen, alle fahren gleich) und optional einen Siegerspruch ein und warten in der Lobby. Optionen: Steuerungsart, Seiten tauschen, Karte dreht mit. Wer später kommt (oder den Browser geschlossen hat), steigt ins laufende Rennen ein – hinten bzw. mit seinem alten Fahrzeug.
 4. **Start:** Countdown 3-2-1. Die Tafel zeigt die ganze Strecke mit allen Fahrern live (⛶ = Vollbild, Esc = zurück zur Rennleitung).
 5. **Lehrer-Effekte während des Rennens:** ⏩ Doppeltes Tempo (5 s), 🐌 Halbes Tempo (3 s), 🚀 Raketen für alle, 💥 Rempeln (3 s: Fahrzeuge prallen voneinander ab), ⏹ Rennen beenden. In der Spielerliste: ✏️ umbenennen, ✕ entfernen.
-6. **Ende:** wenn alle im Ziel sind, die Lehrkraft beendet, oder automatisch per **Zeitlimit**: Sobald die Hälfte der Fahrer auf der zweiten Hälfte der letzten Runde (oder im Ziel) ist, läuft ein Countdown von 30–90 s (je nach Streckenlänge: ca. 35 s pro km), sichtbar bei allen und auf der Tafel. Spätestens 120 s nach dem ersten Zieleinlauf ist ebenfalls Schluss. Nachzügler werden nach Fortschritt gewertet. Wer im Ziel ist, sieht die Übersicht. Danach Siegerehrung (Platz 3, 2, 1) auf allen Geräten, auf der Tafel mit Musik, mit Rennergebnis, schnellster Runde und Gesamtwertung. „Neue Runde“ führt zurück zur Lobby.
+6. **Ende:** wenn alle im Ziel sind, die Lehrkraft beendet, oder automatisch per **Zeitlimit**: Sobald die Hälfte der Fahrer auf der zweiten Hälfte der letzten Runde (oder im Ziel) ist, läuft ein Countdown von 30–110 s (je nach Streckenlänge: ca. 50 s pro km). In der Staffel startet er erst, wenn die Hälfte der Teams im Ziel ist, und läuft 60–160 s, sichtbar bei allen und auf der Tafel. Spätestens 120 s nach dem ersten Zieleinlauf ist ebenfalls Schluss. Nachzügler werden nach Fortschritt gewertet. Wer im Ziel ist, sieht die Übersicht. Danach Siegerehrung (Platz 3, 2, 1) auf allen Geräten, auf der Tafel mit Musik, mit Rennergebnis, schnellster Runde und Gesamtwertung. „Neue Runde“ führt zurück zur Lobby.
 7. **Gesamtwertung:** Punkte 25-18-15-12-10-8-6-4-2, ab Platz 10 je 1 Punkt fürs Ankommen, nicht im Ziel 0. Zählt über alle Rennen, bis die Lehrkraft sie zurücksetzt (oder der Server neu startet). **Startaufstellung** (abschaltbar): Neue vorne, dann umgekehrte Reihenfolge des letzten Rennens.
 
 ## Modi (Rennleitung → Modus)
@@ -117,7 +119,7 @@ Es zählen nur Orte höchstens 26 m neben der gewählten Strecke. In den ersten 
 ## Änderungen nach dem iPad-Test (Dezember 2026)
 
 - Neue Items: ❓ Überraschungsbox (hinten im Feld eher Stern/Boost/Rakete, vorne eher Banane), ⭐ Stern (3 s immun gegen Rakete, Rammbock, Rempeln, Banane, dazu 20 % schneller), 🍌 Banane (wird hinter das Auto gelegt, wer drüberfährt dreht sich 1 s).
-- Wer schon ein Item hat, sammelt keine Box ein (nichts wird versehentlich überschrieben). Eine Box ist 1 s vor dem Wiedererscheinen blass zu sehen.
+- Eine neue Box ersetzt das Item, das man gerade trägt; nur dieselbe Sorte bleibt liegen. Eine Box ist 1 s vor dem Wiedererscheinen blass zu sehen.
 - Rammbock und „Rempeln für alle" repariert: Berührung wird wie bei Wänden mit drei Kreisen pro Auto geprüft (auch Heck an Front), der Rammende sieht den Stoß sofort.
 - Schikanen: Absperrungen ragen nur noch gut ein Drittel in die Fahrbahn, 34 m statt 17 m auseinander, höher (1,9 m) mit blinkenden Warnleuchten. PUG-Logos seltener (alle ~160 m), nah am Rand, als großes Schild.
 - Fußgänger größer mit signalrotem Ring.

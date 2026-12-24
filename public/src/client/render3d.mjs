@@ -6,7 +6,7 @@ import { kidsAt, KID, PLACE_ICON } from '../shared/places.mjs';
 import { buildScenery } from './scenery.mjs';
 import { PHYS } from '../shared/config.mjs';
 import { footOnRoad } from '../shared/world.mjs';
-import { makeVehicle, animateVehicle } from './models3d.mjs';
+import { makeVehicle, makeOutline, animateVehicle, loadModels, hasOwnModel } from './models3d.mjs';
 import { hopOf } from './session.mjs';
 import { soccerStations, STATION_R } from '../shared/arena.mjs';
 import { zoom } from './zoom.mjs';
@@ -747,8 +747,9 @@ export function createRenderer3D(canvas, world, course) {
     scene.add(mine);
   }
 
+  loadModels();
   function carObj(c, mineCar) {
-    const key = (c.kind || 'auto') + '|' + (c.color || '');
+    const key = (c.kind || 'auto') + '|' + (c.color || '') + (hasOwnModel(c.kind || 'auto') ? '|glb' : '');   // Modell fertig geladen: Fahrzeug neu bauen
     let o = cars.get(c.id);
     if (o && o.key !== key) { scene.remove(o.grp); o = null; }
     if (!o) {
@@ -758,7 +759,7 @@ export function createRenderer3D(canvas, world, course) {
       let label = null; if (!mineCar && c.name) { label = textSprite(c.name, { size: 44, h: 0.7 }); label.position.y = 2.9; grp.add(label); }   // Namen der anderen kleiner
       let out = null;
       if (mineCar) {        // eigenes Auto: leuchtende Kontur (vergrößerte Rückseiten in Signalfarbe)
-        out = body.clone(true); out.traverse(m => { if (m.isMesh) { m.material = outlineMat; m.castShadow = false; m.scale.x += 0.16; m.scale.y += 0.16; m.scale.z += 0.16; } }); grp.add(out);   // jedes Teil um ~8 cm dicker
+        out = makeOutline(body, outlineMat); grp.add(out);
       }
       const flame = new THREE.Mesh(flameGeo, flameMat); flame.position.set(-2.5, 0.6, 0); flame.visible = false; grp.add(flame);
       const stars = textSprite('💫', { size: 64, bg: null, h: 1.2 }); stars.position.y = 2.6; stars.visible = false; grp.add(stars);
@@ -928,7 +929,7 @@ export function createRenderer3D(canvas, world, course) {
       o.shield.visible = !!((c.flags & 8) || (isMe && c.ramT > 0)) && !(isMe && cockpit);
       o.star.visible = !!((c.flags & 16) || (isMe && c.starT > 0)) && !(isMe && cockpit); if (o.star.visible) o.star.material.color.setHSL((t * 0.9) % 1, 1, 0.55);
       if (o.label) { const d = camera.position.distanceTo(o.grp.position); if (view) { o.label.visible = true; const k = Math.max(1, d / 30); o.label.scale.set(o.label.userData.w * k, 1.1 * k, 1); o.label.position.y = 3.3 * Math.min(k, 4); } else { o.label.visible = d < 70; const dm = me ? Math.hypot(c.x - me.x, c.y - me.y) : 99; o.label.material.opacity = dm < 9 ? 0.3 : 1; } }   // nah am eigenen Auto: blass, damit es nichts verdeckt
-      animateVehicle(o.body, c.kind, t, Math.hypot(c.vx || 0, c.vy || 0));
+      animateVehicle(o.body, c.kind, t, (c.vx || 0) * Math.cos(c.heading) + (c.vy || 0) * Math.sin(c.heading));   // vorwärts +, rückwärts −
     }
     for (const [id, o] of cars) if (!seen.has(id)) { scene.remove(o.grp); cars.delete(id); }
     mine.visible = !view && !cockpit && !!me && me === session.me;

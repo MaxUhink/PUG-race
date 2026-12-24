@@ -92,7 +92,7 @@ const login = () => { $('loginErr').textContent = ''; net.send({ t: 'host', pass
 net = createNet(m => {
   switch (m.t) {
     case 'hostdenied': authed = false; $('loginErr').textContent = m.locked ? `Zu viele Fehlversuche – bitte ${m.locked} s warten.` : 'Passwort falsch.'; $('login').classList.remove('hidden'); $('main').classList.add('hidden'); break;
-    case 'hostok': authed = true; sessionStorage.setItem('ur-hostpw', $('pw').value); $('login').classList.add('hidden'); $('main').classList.remove('hidden');
+    case 'hostok': authed = true; sessionStorage.setItem('ur-hostpw', $('pw').value); $('login').classList.add('hidden'); if (!tvOn) $('main').classList.remove('hidden');   // Neu verbunden mitten im Rennen: Tafelansicht nicht verdecken
       $('course').innerHTML = m.courses.map(c => `<option value="${c.id}">${esc(c.label)}</option>`).join(''); break;
     case 'lobby': lobby = m; draw(); prepare(); if (m.phase === 'lobby' || m.phase === 'finished') hideTv(); break;
     case 's': drawLive(m); tvState(m); break;

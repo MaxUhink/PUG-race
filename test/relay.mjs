@@ -44,9 +44,17 @@ const px = d0.car.x; room.onPos(d0.conn, { x: px + 5, y: d0.car.y, h: 0, vx: 0, 
 d1.connected = false; room.tick(0.1); room.tick(3.2);
 ok(t0.active !== d1.id && room.players.get(t0.active).connected && t0.leg === 1, 'Fahrer weg: nach 3 s übernimmt die nächste Person denselben Teil');
 d1.connected = true;
+// Nachzügler: Anzeige und tatsächliche Einteilung der kommenden Teile stimmen überein
+const cl = conn(); room.message(cl, { t: 'join', name: 'Spät', token: 'rl-spaet' }); const late = [...room.players.values()].find(p => p.name === 'Spät'), tl = R.teamOf(late);
+let same = !!tl; for (let j = tl.leg + 1; j < R.K; j++) { const who = tl.members.filter(id => room.players.get(id).legs.includes(j)); if (who.length !== 1 || R.driverFor(tl, j).id !== who[0]) same = false; }
+ok(same, 'Nachzügler: jeder kommende Teil hat genau eine Person, passend zur Anzeige');
+// Zeitlimit erst, wenn die Hälfte der Teams im Ziel ist
+for (const t of R.teams) { const a = room.players.get(t.active); a.car.lap = 1; a.car.next = 0; } room.endAt = null; room.tick(0.05);
+ok(room.endAt === null, 'Kein Zeitlimit, solange kein Team im Ziel ist');
 // Ziel
 for (const t of R.teams) { const a = room.players.get(t.active); t.leg = R.K - 1; a.car.finished = { place: 1, time: room.race.time }; R.check(a); }
 ok(R.teams.every(t => t.done), 'Alle Teams im Ziel');
+{ const d = R.teams.map(t => t.done); R.teams[1].done = R.teams[2].done = null; const one = room.halfOnLastHalf(); R.teams[1].done = d[1]; const two = room.halfOnLastHalf(); R.teams[2].done = d[2]; ok(!one && two, 'Zeitlimit startet bei 2 von 3 Teams im Ziel'); }
 room.checkEnd(); const res = last(cs[0], 'results');
 ok(room.phase === 'finished' && res?.relay?.teams?.length === 3 && res.relay.teams[0].place === 1 && res.relay.teams[0].members.length >= 2, 'Wertung nach Teams mit Mitgliedern und Teilen');
 room.message(host, { t: 'lobby' }); ok(room.phase === 'lobby' && !room.relayOn && [...room.players.values()].every(p => !p.bench), 'Zurück in die Lobby: alles zurückgesetzt');

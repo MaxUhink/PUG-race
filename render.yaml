@@ -1,7 +1,7 @@
 # Render-Blueprint: Spielserver (Webseite + WebSocket) aus diesem Repository.
 services:
   - type: web
-    name: ustinov-rennen-3d
+    name: pug-race
     runtime: node
     plan: free
     buildCommand: npm install

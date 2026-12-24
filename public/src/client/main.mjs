@@ -9,11 +9,13 @@ import { zoom } from './zoom.mjs';
 import { TEAM_NAME, TEAM_COLOR } from '../shared/teams.mjs';
 import { createRenderer as create2D } from './render.mjs';
 import { createRenderer3D, webglOK } from './render3d.mjs';
+import { loadModels } from './models3d.mjs';
 const USE3D = webglOK();
 // 3D für Strecken, Stadion und Übungsplatz. Ohne WebGL alles in 2D.
 let lost3d = false;
 const want3d = () => USE3D && !lost3d && localStorage.getItem('ur-2d') !== '1' && !/[?&]2d\b/.test(location.search);
 // je Strecke ein 3D- und ggf. ein 2D-Renderer (einmal vorbereitet)
+if (want3d()) loadModels();      // eigene Blender-Fahrzeuge schon in der Lobby laden, nicht erst im Rennen
 const createRenderer = (_cv, world, c) => want3d() ? (c._r3 ||= createRenderer3D($('game'), world, c)) : (c._r2 ||= create2D($('game2d'), world, c));
 import { createMinimap } from './minimap.mjs';
 import { loadMap } from './mapsource.mjs';

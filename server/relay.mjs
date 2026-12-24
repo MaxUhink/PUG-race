@@ -83,7 +83,8 @@ export class Relay {
   lateJoin(p) {          // Nachzügler kommt ins kleinste Team und wartet auf einen späteren Teil
     const t = [...this.teams].sort((a, b) => a.members.length - b.members.length)[0]; if (!t) return;
     p.team = t.k; t.members.push(p.id); p.bench = true;
-    const i = t.members.length - 1; p.legs = []; for (let j = t.leg + 1; j < this.K; j++) if (j % t.members.length === i) p.legs.push(j);
+    const n = t.members.length;      // kommende Teile im ganzen Team neu verteilen (gleiche Regel wie driverFor), sonst zeigt die Anzeige den falschen Teil an
+    t.members.forEach((id, i) => { const q = this.room.players.get(id); if (!q) return; q.legs = (q.legs || []).filter(j => j <= t.leg); for (let j = t.leg + 1; j < this.K; j++) if (j % n === i) q.legs.push(j); });
   }
   // Fortschritt eines Teams (Checkpoints, stetig) für die Rangliste
   progress(t) {

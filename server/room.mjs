@@ -24,7 +24,7 @@ export const COLORS = ['#e53935', '#fb8c00', '#fdd835', '#43a047', '#00acc1', '#
 // Punkte für die Gesamtwertung (Formel-1-Art); ab Platz 10 gibt es 1 Punkt fürs Ankommen, nicht im Ziel = 0
 export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2];
 export const pointsFor = place => (place <= POINTS.length ? POINTS[place - 1] : 1);
-const COUNTDOWN = 3, MAX_PLAYERS = 40, FINISH_TIMEOUT = 120;   // s nach dem ersten Zieleinlauf, dann werden Nachzügler gewertet (DNF)
+const COUNTDOWN = 3, MAX_PLAYERS = 40, FINISH_TIMEOUT = 120, RELAY_TIMEOUT = 200;   // s nach dem ersten Zieleinlauf, dann werden Nachzügler gewertet (DNF)
 const MAX_SPEED = 130, JUMP_SLACK = 8;                         // Plausibilitätsprüfung (31 m/s × Boost 1,45 × Lehrer-Effekt 2 × Aufholjagd 1,3 ≈ 117 m/s)
 const HOST_TRIES = 10, HOST_LOCK_MS = 30000;                    // Schutz gegen Passwort-Raten
 const same = (a, b) => { const h = s => crypto.createHash('sha256').update(String(s)).digest(); return crypto.timingSafeEqual(h(a), h(b)); };
@@ -268,7 +268,7 @@ export class Room {
     const mode = this.settings.mode;
     let course; try { course = mode === 'race' ? this.courseFor(this.settings.course, this.settings.obstacles) : this.arenaFor(mode); } catch (e) { return this.hosts.forEach(h => h.send({ t: 'error', msg: 'Strecke nicht baubar: ' + e.message })); }
     this.course = course; this.world = course.world; this.boxes = placeBoxes(course, this.world, this.settings.items); this.taken = new Map(); this.rockets = []; this.bananas = []; this.huntLeader = 0; this.eligible = new Set(); this.uid = 1; this.openB = new Map(); this.endAt = null;
-    this.limitS = Math.max(30, Math.min(110, Math.round(course.route.length / 1000 * 50 * 100 / this.settings.speed)));   // Zeitlimit 30–90 s je nach Streckenlänge (ca. 50 s pro km; mit Bremsen vor Kurven langsamer)
+    this.limitS = Math.max(30, Math.min(110, Math.round(course.route.length / 1000 * 50 * 100 / this.settings.speed)));   // Zeitlimit 30–110 s je nach Streckenlänge (ca. 50 s pro km; mit Bremsen vor Kurven langsamer)
     this.sig = `${this.courseSig(course)}:${this.boxes.length}`;
     this.race = new Race(this.world, course); this.race.laps = this.settings.laps; this.race.countdown = COUNTDOWN;
     this.results = null; this.firstFinishAt = null; this.raceNo++;
@@ -479,16 +479,18 @@ export class Room {
       if (this.arena === 'practice') for (const [i, d] of this.dummies.entries()) { if (d.stunUntil <= this.race.time) Object.assign(d.car, dummyPose(i, this.race.time)); }
       if (this.arena === 'soccer') { this.soccer.tick(dt); if (this.phase !== 'running') return; if (this.soccer.checkTime()) return; }
       for (const [i, o] of this.openB) if (o.until <= this.race.time) this.openB.delete(i);
-      if (!this.arena && this.endAt === null && this.halfOnLastHalf()) { this.endAt = this.race.time + this.limitS; this.log(`Zeitlimit gestartet: ${this.limitS} s`); }
+      if (!this.arena && this.endAt === null && this.halfOnLastHalf()) { const s = this.relayOn ? Math.max(60, Math.min(160, Math.round(this.limitS * 1.5))) : this.limitS; this.endAt = this.race.time + s; this.log(`Zeitlimit gestartet: ${s} s`); }   // Staffel: länger, damit auch die Letzten im Team noch fahren
       if (this.endAt !== null && this.race.time >= this.endAt) return this.finishRace(false);
-      if (this.firstFinishAt !== null && this.race.time - this.firstFinishAt > FINISH_TIMEOUT) return this.finishRace(false);
+      if (this.firstFinishAt !== null && this.race.time - this.firstFinishAt > (this.relayOn ? RELAY_TIMEOUT : FINISH_TIMEOUT)) return this.finishRace(false);
       this.checkEnd();
     }
     if (this.phase === 'countdown' || this.phase === 'running') this.sendState();
   }
 
   // Zeitlimit startet, sobald die Hälfte der Fahrer auf der zweiten Hälfte der letzten Runde (oder im Ziel) ist
+  // Staffel: erst wenn die Hälfte der Teams im Ziel ist
   halfOnLastHalf() {
+    if (this.relayOn) { const T = this.relay.teams; return T.filter(t => t.done).length >= Math.ceil(T.length / 2); }
     const n = this.course.gates.length, need = (this.settings.laps - 1) * n + Math.ceil(n / 2);
     const act = [...this.players.values()].filter(p => p.car && p.connected && !p.bench); if (!act.length) return false;
     const done = act.filter(p => p.car.finished || p.car.lap * n + (p.car.next === 0 ? n : p.car.next) - 1 >= need).length;
