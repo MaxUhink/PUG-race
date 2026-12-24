@@ -324,7 +324,7 @@ export function createRenderer3D(canvas, world, course) {
       const pts = []; for (let s0 = 0; s0 < course.route.length; s0 += 25) { const p = course.route.pointAt(s0); pts.push([p.x, p.y]); }
       for (const l of world.labels || []) {
         if (!routeNames.has(l.text) || !pts.some(q => Math.hypot(q[0] - l.x, q[1] - l.y) < 22)) continue;
-        const sp = textSprite(l.text, { size: 64, bg: 'rgba(15,25,40,.5)', h: 3.2 }); sp.position.set(l.x, 13, l.y); sp.userData.sx = sp.scale.x; sp.userData.sy = sp.scale.y; sp.userData.float = true; sp.renderOrder = 6; scene.add(sp); floatNames.push(sp);
+        const sp = textSprite(l.text, { size: 64, bg: 'rgba(15,25,40,.5)', h: 3.2 }); sp.position.set(l.x, 13, l.y); sp.userData.sx = sp.scale.x; sp.userData.sy = sp.scale.y; sp.userData.float = true; sp.renderOrder = 6; scene.add(sp); sp.userData.name = l.text; floatNames.push(sp);
       }
     }
     // Schleichwege: wie ein Fußweg, nur etwas breiter (unauffällig)
@@ -704,7 +704,7 @@ export function createRenderer3D(canvas, world, course) {
     mine.visible = !view && !cockpit && !!me && me === session.me && (race?.phase === 'countdown' || (race?.time || 0) < 6);   // Ring und „DU“ nur am Start: danach stört nichts den Blick
     if (mine.visible) { mine.position.set(me.x, 0, me.y); const s = 1 + 0.08 * Math.sin(t * 5); mine.children[0].scale.set(s, s, 1); mine.children[1].position.y = 2.5 + Math.sin(t * 4) * 0.1; mine.children[1].visible = race?.phase === 'countdown'; }   // „DU“ nur im Countdown: verdeckt sonst Hindernisse direkt voraus
     for (const s of markSprites) { const d = camera.position.distanceTo(s.position); s.visible = d > 14 && d < 90; }
-    for (const s of floatNames) { const d = camera.position.distanceTo(s.position), k = Math.max(1, Math.min(3, d / 60)); s.visible = d > 45 && d < 210 && !view; s.scale.set(s.userData.sx * k, s.userData.sy * k, 1); s.material.opacity = 0.75 * Math.min(1, (d - 45) / 25); }
+    for (const s of floatNames) { const d = camera.position.distanceTo(s.position), k = Math.max(1, Math.min(3, d / 60)); s.visible = d > 45 && d < 210 && !view && s.userData.name !== API.strasse; s.scale.set(s.userData.sx * k, s.userData.sy * k, 1); s.material.opacity = 0.75 * Math.min(1, (d - 45) / 25); }
     if (schoolSign) { const d = camera.position.distanceTo(schoolSign.position), k = Math.max(1, Math.min(2.6, d / 120)); schoolSign.visible = d > 25 && d < 420; schoolSign.scale.set(44 * k, 11 * k, 1); schoolSign.material.opacity = d < 60 ? 0.35 : 1; }
 
     if (view) {                             // Tafel: Namen, die sich überdecken würden, ausblenden (bereits sichtbare haben Vorrang)
@@ -781,5 +781,6 @@ export function createRenderer3D(canvas, world, course) {
     } catch (e) { console.warn('Grafiktest', e); if (auto) Q.lvl = vorher; return null; }
     finally { Q.probe = false; Q.t = 0; Q.bad = 0; Q.ema = 16; for (const [id, o] of cars) { scene.remove(o.grp); cars.delete(id); } reset(); cam.init = false; }
   }
-  return { render, reset, info, probe, is3d: true, toggleDebug: () => false, cam, screenToWorld, worldToScreen, angle: () => cam.a || 0 };
+  const API = { strasse: '', render, reset, info, probe, is3d: true, toggleDebug: () => false, cam, screenToWorld, worldToScreen, angle: () => cam.a || 0 };
+  return API;
 }

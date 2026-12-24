@@ -292,7 +292,7 @@ function tickGame(dt) {
   if (done) state.renderer.render(s, null, overviewView(course)); else { state.renderer.render(s); state.drawMini(vc, state.renderer.angle(), s); }
   if (!course.arena) {                                  // aktuelle Straße (kleine Anzeige oben in der Mitte)
     const nowT = performance.now();
-    if (nowT > (tickGame._st || 0)) { tickGame._st = nowT + 250; const nm = state.world.streetAt?.(vc.x, vc.y) || ''; if (nm !== tickGame._nm) { tickGame._nm = nm; setText($('street'), nm ? '📍 ' + nm : ''); $('street').classList.toggle('hidden', !nm); } }
+    if (nowT > (tickGame._st || 0)) { tickGame._st = nowT + 250; const nm = state.world.streetAt?.(vc.x, vc.y) || ''; if (nm !== tickGame._nm) { tickGame._nm = nm; if (state.renderer) state.renderer.strasse = nm; setText($('street'), nm ? '📍 ' + nm : ''); $('street').classList.toggle('hidden', !nm); } }
   }
   if (course.arena) return arenaHud(s, car);
   const lapNow = Math.min(car.lap + 1, race.laps);
@@ -323,10 +323,11 @@ function arenaHud(s, car) {
   }
 }
 // ---------------- Einzelspieler (?solo) ----------------
-function startSolo() {
+async function startSolo() {
   const course = courseById(new URLSearchParams(location.search).get('course') || 'lang');   // z. B. ?solo&course=kurven
   for (const w of course.warnings) console.warn('Kurs-Warnung:', w);
   setupGame(course); document.body.classList.remove('done'); document.body.classList.add('ingame', 'solo');   // Einzelspieler: keine Items
+  if (state.renderer.probe) { $('center').style.fontSize = '28px'; setText($('center'), 'Grafik wird vorbereitet …'); await state.renderer.probe(() => true); $('center').style.fontSize = ''; setText($('center'), ''); }      // Grafiktest wie in der Lobby
   state.session = new LocalSession(state.world, course); Object.assign(snd, { cd: null, ph: null, lap: 0, fin: false });
   window.__game = { world: state.world, course, session: state.session, get renderer() { return state.renderer; } };
   startLoop();
