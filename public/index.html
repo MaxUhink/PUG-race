@@ -133,6 +133,10 @@
   @media (max-width: 520px) { #podium .board td, #podium .board th { font-size: 13px; padding: 4px 5px; } #podium .board th:last-child, #podium .board td:last-child { display: none; } }
   #street { position: fixed; z-index: 4; left: 50%; top: 52px; transform: translateX(-50%); background: rgba(10,18,28,.62); color: #fff; font: 800 20px system-ui, Arial; padding: 3px 16px; border-radius: 14px; pointer-events: none; white-space: nowrap; max-width: 70vw; overflow: hidden; text-overflow: ellipsis; }
   body.done #street { display: none; }
+  @media (min-height: 600px) { #joinBtn { position: sticky; bottom: 10px; z-index: 3; box-shadow: 0 6px 22px rgba(0,0,0,.55); } }      /* immer sichtbar, auch wenn das Formular länger als der Bildschirm ist */
+  @media (min-width: 900px) { #lobby > .card { width: min(820px, 100%); } #lobby .kinds { grid-template-columns: repeat(8, minmax(0, 1fr)); font-size: 12px; } }
+  @media (max-height: 480px) { #lobby .logoPlate, #lobby .motto { display: none; } body.touch #zoomIn, body.touch #zoomOut { right: 206px; } body.touch #zoomIn { top: 14px; } body.touch #zoomOut { top: 66px; } }      /* Handy quer: Zoom neben die Minikarte, sonst liegt „Gas“ darüber */
+  @media (max-width: 520px) and (orientation: portrait) { body.touch #street { left: auto; right: 72px; top: 140px; transform: none; font-size: 15px; padding: 3px 10px; } body.touch #rotHint { top: 38%; } body.touch #dim { left: 168px !important; } }
   /* ---- Tasten belegen / verschieben ---- */
   body:not(.touch) .touchOnly, body.touch .pcOnly { display: none !important; }
   #keysList .krow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,.12); font-weight: 700; }
@@ -243,7 +247,7 @@
 <button id="jumpBtn" data-lay="jump" aria-label="Sprung"><span>🦘</span><small>Sprung</small></button>
 <button id="sbBack" class="btn small grey hidden">← Zurück zur Lobby</button>
 <div id="swapBox" class="hidden"><p></p><button id="swapYes" class="btn small">Ja, tauschen</button> <button id="swapNo" class="btn small grey">Nein</button></div>
-<div id="rotHint">📱 Handy quer halten – dann siehst du mehr</div>
+<div id="rotHint">🔄 Gerät quer halten – dann siehst du mehr</div>
 <div id="dark" class="hidden"></div>
 <div id="conn" class="box hidden" style="left:50%;top:14px;transform:translateX(-50%);z-index:40;background:rgba(190,60,20,.95)">Verbindung unterbrochen – verbinde neu …</div>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>

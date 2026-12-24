@@ -25,7 +25,8 @@ import { showPodium, fmtTime as fmt } from './podium.mjs';
 import { createAudio } from './audio.mjs';
 import { KINDS, drawVehicle } from './vehicles.mjs';
 import { GREETINGS, MOTTOS } from './ustinov.mjs';
-import { createMessung } from './messung.mjs';
+import { wachHalten, beiRueckkehr } from './wach.mjs';
+import { createMessung, STUFE } from './messung.mjs';
 import { ITEMS, placeBoxes } from '../shared/items.mjs';
 const audio = createAudio();
 
@@ -225,6 +226,8 @@ function courseById(id, obstacles = 'mittel') {
   if (!state.courseCache.has(key)) { const world = buildWorld(state.map); const c = buildCourse(world, { ...courseConfig(id), obstacles }); c.world = world; state.courseCache.set(key, c); }
   return state.courseCache.get(key);
 }
+const zeigeStufe = () => { for (const id of ['gfx1', 'gfx2']) { const o = $(id).querySelector('option[value=auto]'); o.textContent = state.probe && gfxWahl() === 'auto' ? `Automatisch (${STUFE[getQuality()]})` : 'Automatisch (empfohlen)'; } };
+const gfxWahl = () => localStorage.getItem('ur-gfx') || 'auto';
 // Strecke schon in der Lobby vorbereiten (in Ruhephasen), damit beim Start nichts ruckelt
 let warmKey = null;
 function warm(st) {
@@ -234,7 +237,8 @@ function warm(st) {
   const idle = window.requestIdleCallback || (f => setTimeout(f, 400));
   idle(() => { if (warmKey !== key) return; try {
     const c = key[0] === 'r' ? courseById(st.course, st.obstacles || 'mittel') : arenaById(st.mode);
-    idle(() => { if (warmKey !== key || state.session) return; createRenderer($('game'), c.world, c); c._mini ||= createMinimap($('mini'), c, c.world); });
+    idle(() => { if (warmKey !== key || state.session) return; const r = createRenderer($('game'), c.world, c); c._mini ||= createMinimap($('mini'), c, c.world);
+      const wahl = gfxWahl(); if (r.probe && r.geprobt !== wahl) { r.geprobt = wahl; r.probe(() => !state.session && warmKey === key).then(e => { if (!e) r.geprobt = null; else { state.probe = e; zeigeStufe(); } }); } });
   } catch (e) { console.warn('Vorbereitung fehlgeschlagen', e); } }, { timeout: 3000 });
 }
 function setupGame(course) {
@@ -421,7 +425,7 @@ function startOnline() {
   const net = createNet(m => {
     switch (m.t) {
       case 'welcome':
-        state.myId = m.id; colors = m.colors; courses = m.courses; joined = true; pendingJoin = false; clearTimeout(joinTimer); $('joinErr').textContent = ''; if (!colors.includes(myColor)) myColor = colors[0];
+        wachHalten(); state.myId = m.id; colors = m.colors; courses = m.courses; joined = true; pendingJoin = false; clearTimeout(joinTimer); $('joinErr').textContent = ''; if (!colors.includes(myColor)) myColor = colors[0];
         drawSwatches(); $('nameIn2').value = $('nameIn').value; showLobby(); break;
       case 'lobby': lobbyMsg = m; drawLobby(); warm(m.settings); break;
       case 'start': onStart(m); break;
@@ -448,6 +452,7 @@ function startOnline() {
     }
   });
   state.net = net;
+  beiRueckkehr(sek => { if (joined && sek > 15) net.reconnect(); });      // nach langer Pause ist die alte Verbindung meist tot, auch wenn der Browser sie noch für offen hält
   const sendJoin = () => net.send({ t: 'join', name: $('nameIn').value.trim() || 'Fahrer', color: myColor, kind: myKind, token, say: $('sayIn').value.trim() });
   $('joinBtn').addEventListener('click', () => { if (document.body.classList.contains('c-tilt')) askTiltPermission(); });
   $('joinBtn').onclick = () => {

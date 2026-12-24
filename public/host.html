@@ -83,6 +83,7 @@ import { courseConfig } from './src/shared/config.mjs';
 import { placeBoxes } from './src/shared/items.mjs';
 import { createRenderer } from './src/client/render.mjs';
 import { STUFE } from './src/client/messung.mjs';
+import { wachHalten, beiRueckkehr } from './src/client/wach.mjs';
 import { createRenderer3D, webglOK, tooSlow, setQuality } from './src/client/render3d.mjs';
 const W3D = webglOK(); let USE3D = W3D && localStorage.getItem('ur-tv2d') !== '1';
 function setTv(d3) { USE3D = d3 && W3D; try { localStorage.setItem('ur-tv2d', USE3D ? '0' : '1'); } catch {} setQuality('auto'); $('tvDim').textContent = USE3D ? '2D' : '3D'; const alt = tv; tv = null; const t = getTv(); if (t && alt) t.cars = alt.cars; }
@@ -97,7 +98,7 @@ const login = () => { $('loginErr').textContent = ''; net.send({ t: 'host', pass
 net = createNet(m => {
   switch (m.t) {
     case 'hostdenied': authed = false; $('loginErr').textContent = m.locked ? `Zu viele Fehlversuche – bitte ${m.locked} s warten.` : 'Passwort falsch.'; $('login').classList.remove('hidden'); $('main').classList.add('hidden'); break;
-    case 'hostok': authed = true; sessionStorage.setItem('ur-hostpw', $('pw').value); $('login').classList.add('hidden'); if (!tvOn) $('main').classList.remove('hidden');   // Neu verbunden mitten im Rennen: Tafelansicht nicht verdecken
+    case 'hostok': authed = true; wachHalten(); sessionStorage.setItem('ur-hostpw', $('pw').value); $('login').classList.add('hidden'); if (!tvOn) $('main').classList.remove('hidden');   // Neu verbunden mitten im Rennen: Tafelansicht nicht verdecken
       $('course').innerHTML = m.courses.map(c => `<option value="${c.id}">${esc(c.label)}</option>`).join(''); break;
     case 'lobby': lobby = m; draw(); prepare(); if (m.phase === 'lobby' || m.phase === 'finished') hideTv(); break;
     case 'perf': drawPerf(m.list); break;
@@ -109,6 +110,7 @@ net = createNet(m => {
     case 'error': $('err').textContent = m.msg; break;
   }
 }, st => { if (st === 'open' && $('pw').value && sessionStorage.getItem('ur-hostpw')) login(); if (st === 'failed') $('loginErr').textContent = 'Server nicht erreichbar.'; });
+beiRueckkehr(sek => { if (authed && sek > 15) net.reconnect(); });
 $('loginBtn').onclick = login; $('pw').onkeydown = e => { if (e.key === 'Enter') login(); };
 let perf = [];
 const ampel = e => e.f >= 28 ? '🟢' : e.f >= 18 ? '🟡' : '🔴', groesse = e => e.w ? ` ${e.w}×${e.h}` : '';

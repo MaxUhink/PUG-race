@@ -34,7 +34,9 @@ const LV = [
   { dpr: 1.35, far: 330, shadows: true, map: 1024, nah: 45, lod: 20, viele: 6, garten: true },
   { dpr: 1.0, far: 230, shadows: false, map: 0, nah: 0, lod: 12, viele: 3, garten: true },
   { dpr: 0.75, far: 150, shadows: false, map: 0, nah: 0, lod: 0, viele: 0, garten: false }];
-const Q = { lvl: 0, ema: 16, bad: 0, t: 0, fix: false, lahm: 0, zu: 0 };
+const Q = { lvl: 0, ema: 16, bad: 0, t: 0, fix: false, lahm: 0, zu: 0, probe: false, getestet: false };
+const heute = () => new Date().toDateString();
+const gebremst = () => { try { const [d, l] = (localStorage.getItem('ur-q4r') || '').split('|'); return d === heute() ? Math.min(3, +l || 0) : 0; } catch { return 0; } };      // Stufe, auf die heute im Rennen zurückgeschaltet wurde
 export function setQuality(v) {       // 'auto' oder 0…3
   Q.fix = v !== 'auto' && v !== null && v !== undefined; Q.bad = 0; Q.ema = 16; Q.lahm = Q.zu = 0;
   try { Q.lvl = Q.fix ? Math.min(3, Math.max(0, +v || 0)) : Math.min(3, Math.max(0, +localStorage.getItem('ur-q4') || 0)); } catch { Q.lvl = Q.fix ? +v || 0 : 0; }
@@ -44,12 +46,12 @@ export const tooSlow = () => Q.zu > 4000;      // auch auf der kleinsten Stufe u
 try { setQuality(localStorage.getItem('ur-gfx') ?? 'auto'); } catch { setQuality('auto'); }
 function adapt() {
   const now = performance.now(); let dt = now - (Q.t || now); Q.t = now;
-  if (Q.fix || dt <= 0 || document.hidden) return;
+  if (Q.fix || Q.probe || dt <= 0 || document.hidden) return;
   if (dt > 250) { if (++Q.lahm < 4 || dt > 6000) return; } else Q.lahm = 0;      // einzelne Pausen (Tabwechsel, Laden) zählen nicht, dauerhaft langsame Geräte schon
 
   Q.ema += (dt - Q.ema) * 0.08;
   Q.bad = Q.ema > 25 ? Q.bad + dt : Math.max(0, Q.bad - dt * 0.5);
-  if (Q.bad > 1500 && Q.lvl < 3) { Q.lvl++; Q.bad = 0; Q.ema = 16; try { localStorage.setItem('ur-q4', Q.lvl); } catch {} }
+  if (Q.bad > 1500 && Q.lvl < 3) { Q.lvl++; Q.bad = 0; Q.ema = 16; try { localStorage.setItem('ur-q4', Q.lvl); localStorage.setItem('ur-q4r', heute() + '|' + Q.lvl); } catch {} }
   Q.zu = Q.lvl === 3 && Q.ema > 90 ? Q.zu + dt : 0;
 }
 
@@ -731,5 +733,33 @@ export function createRenderer3D(canvas, world, course) {
   }
   const info = () => ({ q: Q.lvl, calls: gl.info.render.calls, tris: gl.info.render.triangles, tex: gl.info.memory.textures });
   const reset = () => { cam.init = false; cam.posInit = false; cam.yaw = undefined; };
-  return { render, reset, info, is3d: true, toggleDebug: () => false, cam, screenToWorld, worldToScreen, angle: () => cam.a || 0 };
+  // Grafiktest in der Lobby: ein paar Bilder an drei Stellen der Strecke zeichnen und die Zeit bis zum fertigen Bild messen. So startet jedes
+  // Gerät gleich auf der passenden Stufe. Nebenbei sind danach alle Shader übersetzt und Texturen geladen (kein Stocken beim Start).
+  async function probe(weiter) {
+    const ctx = gl.getContext(), px = new Uint8Array(4), pause = () => new Promise(r => setTimeout(r, 0)), R = world.arena ? null : course.route, auto = !Q.fix && !Q.getestet, vorher = Q.lvl;
+    const me = { id: 'probe', kind: 'auto', name: '', color: '#1e88e5', x: 0, y: 0, vx: 0, vy: 0, heading: 0, speed: 0, next: -1, slip: 0, flags: 0, lap: 0, onRoad: true }, feld = new Map([['probe', me]]);
+    for (let i = 1; i <= 12; i++) feld.set('p' + i, { ...me, id: 'p' + i, kind: ['auto', 'sport', 'moto', 'horse'][i % 4], color: ['#e53935', '#43a047', '#fdd835'][i % 3] });
+    const sess = { me, race: { cars: feld, phase: 'running', countdown: 0 }, boxes: course.boxes || [], taken: new Set(), soon: new Set(), bananas: [], rockets: [], srk: [], balls: [], ballPos: b => b, openSet: new Set() };
+    const bild = i => {
+      const s = R ? R.length * ((i % 3) * 0.33 + 0.02) : 0, P = d => R ? R.pointAt((s + d) % R.length) : { x: d, y: 0, tx: 1, ty: 0 }; let k = 0;
+      for (const c of feld.values()) { const p = P(k * 3.5), q = k++ ? (k % 2 ? 2 : -2) : 0; c.x = p.x - p.ty * q; c.y = p.y + p.tx * q; c.heading = Math.atan2(p.ty, p.tx); }
+      if (i % 3 !== bild.alt) { bild.alt = i % 3; reset(); }
+      const t0 = performance.now(); render(sess); ctx.readPixels(0, 0, 1, 1, ctx.RGBA, ctx.UNSIGNED_BYTE, px); return performance.now() - t0;
+    };
+    let ms = 0; Q.probe = true;
+    try {
+      if (auto) Q.lvl = gebremst();
+      for (;;) {
+        for (let i = 0; i < 3; i++) { ms = bild(i); await pause(); if (!weiter()) return null; }        // Aufwärmen: Shader, Texturen
+        if (!auto) break;
+        const T = []; if (ms > 150) T.push(ms); else for (let i = 0; i < 9; i++) { T.push(bild(i)); await pause(); if (!weiter()) return null; }
+        T.sort((a, b) => a - b); ms = T[T.length >> 1];
+        if (ms <= 19 || Q.lvl === 3) break; Q.lvl++;
+      }
+      if (auto) { Q.getestet = true; try { localStorage.setItem('ur-q4', Q.lvl); } catch {} }
+      return { lvl: Q.lvl, ms: Math.round(ms * 10) / 10 };
+    } catch (e) { console.warn('Grafiktest', e); if (auto) Q.lvl = vorher; return null; }
+    finally { Q.probe = false; Q.t = 0; Q.bad = 0; Q.ema = 16; for (const [id, o] of cars) { scene.remove(o.grp); cars.delete(id); } reset(); cam.init = false; }
+  }
+  return { render, reset, info, probe, is3d: true, toggleDebug: () => false, cam, screenToWorld, worldToScreen, angle: () => cam.a || 0 };
 }
