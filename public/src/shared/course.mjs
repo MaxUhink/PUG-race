@@ -6,7 +6,7 @@ import { polyDistance, pointInPoly } from './geometry.mjs';
 
 export function normName(s) {
   return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
-    .replace(/ß/g, 'ss').replace(/str\./g, 'strasse').replace(/[\s\-]+/g, '');
+    .replace(/ß/g, 'ss').replace(/str\./g, 'strasse').replace(/[\s-]+/g, '');
 }
 
 // ---------- Graph ----------
@@ -162,8 +162,7 @@ export function buildCourse(world, cfg = COURSE) {
   for (let i = 0; i < segs.length; i++) {
     const sg = segs[i], id = sg.from;
     if (!id || degree(id) < 3) continue;
-    const prevSeg = segs[(i - 1 + segs.length) % segs.length];
-    const dOut = Math.min(sg.len * 0.5, sg.hw + 7), dIn = Math.min(prevSeg.len * 0.5, prevSeg.hw + 12);
+    const dOut = Math.min(sg.len * 0.5, sg.hw + 7);
     if (arrows.some(a => Math.hypot(a.x - sg.ax, a.y - sg.ay) < 25)) continue;      // dicht beieinander liegende Kreuzungen: nur ein Pfeil
     arrows.push({ x: sg.ax + sg.tx * dOut, y: sg.ay + sg.ty * dOut, dx: sg.tx, dy: sg.ty, size: Math.min(2.6, Math.max(1.6, sg.hw * 0.5)) });
   }
@@ -189,7 +188,7 @@ export function buildCourse(world, cfg = COURSE) {
     }
     return false;
   };
-  for (const id of routeNodes) for (const { edge, to } of g.nodes.get(id).adj) if (!routeEdges.has(edge.i)) queue.push({ edge, from: id, d: 0, fromRoute: true, extra: !leadsAway(edge, id) });
+  for (const id of routeNodes) for (const { edge } of g.nodes.get(id).adj) if (!routeEdges.has(edge.i)) queue.push({ edge, from: id, d: 0, fromRoute: true, extra: !leadsAway(edge, id) });
   let curExtra = false;
   const placeBarrier = (edge, from, pos, why) => {
     const a = g.nodes.get(from), b = g.nodes.get(edge.a === from ? edge.b : edge.a);

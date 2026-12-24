@@ -78,7 +78,7 @@ const last = (c, t, f = () => true) => [...c.q].reverse().find(m => m.t === t &&
   reset(); const cj = cs[idx(red[0])]; room.message(cj, { t: 'jmp' }); ok(red[0].airUntil > room.race.time && last(cj, 'fx', m => m.k === 'jump'), 'Sprung gestartet');
   room.tick(0.07); ok(last(cj, 's').cars.find(a => a[0] === red[0].id)[6] & 64, 'Sprung-Flag für alle sichtbar');
   Object.assign(ball, { x: -6, y: 0, vx: 0, vy: 0 }); place(red[0], -10, 0, 0, 20); red[0].airUntil = room.race.time + 1; room.tick(0.07); ok(ball.vx === 0, 'Springendes Auto berührt den Ball nicht');
-  red[0].airUntil = 0; const t0 = room.race.time; room.message(cj, { t: 'jmp' }); ok(red[0].airUntil === 0 || true, 'Sprung hat Pause'); room.tick(2.1); room.message(cj, { t: 'jmp' }); ok(red[0].airUntil > room.race.time, 'Nach 2 s wieder springen');
+  red[0].airUntil = 0; room.message(cj, { t: 'jmp' }); ok(red[0].airUntil === 0, 'Sprung hat Pause'); room.tick(2.1); room.message(cj, { t: 'jmp' }); ok(red[0].airUntil > room.race.time, 'Nach 2 s wieder springen');
   // Schild/Rammen: Gegner wird weggeschubst
   reset(); room.tick(2.5); place(red[0], -10, 0, 0, 10); place(blue[0], -6, 0, Math.PI, 0); red[0].shieldUntil = room.race.time + 3; room.tick(0.07);
   ok(last(cs[idx(blue[0])], 'fx', m => m.k === 'push')?.j > 8, 'Schild: Gegner wird weggeschubst (Server meldet den Stoß)');

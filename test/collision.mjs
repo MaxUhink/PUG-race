@@ -26,7 +26,7 @@ ok(!!bar, 'freie Absperrung für Test gefunden');
 if (bar) ram({ x: bar.x - 24 * bar.tx, y: bar.y - 24 * bar.ty, heading: Math.atan2(bar.ty, bar.tx) }, 'Absperrung');
 // Haus: von Westen mit freiem Anlauf auf ein Gebäude zufahren
 for (const h of world.buildings.filter(b => !b.school)) {
-  const [x0, y0, x1, y1] = [Math.min(...h.pts.map(p => p[0])), Math.min(...h.pts.map(p => p[1])), Math.max(...h.pts.map(p => p[0])), Math.max(...h.pts.map(p => p[1]))];
+  const x0 = Math.min(...h.pts.map(p => p[0])), y0 = Math.min(...h.pts.map(p => p[1])), y1 = Math.max(...h.pts.map(p => p[1]));
   const cy = (y0 + y1) / 2, sx = x0 - 20;
   if ([0, 5, 10, 15, 19].some(d => blocked(sx + d, cy))) continue;
   ram({ x: sx, y: cy, heading: 0 }, 'Haus', 4); break;

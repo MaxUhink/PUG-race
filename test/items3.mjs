@@ -3,10 +3,10 @@ import fs from 'node:fs';
 import { Room } from '../server/room.mjs';
 import { buildWorld } from '../public/src/shared/world.mjs';
 import { buildCourse } from '../public/src/shared/course.mjs';
-import { courseConfig, offroadMul, PHYS } from '../public/src/shared/config.mjs';
-import { ITEM, catchupCount, placeBoxes } from '../public/src/shared/items.mjs';
-import { kidsAt, KID } from '../public/src/shared/places.mjs';
-import { stepCar, createCar, NO_INPUT } from '../public/src/shared/sim.mjs';
+import { courseConfig, offroadMul } from '../public/src/shared/config.mjs';
+import { ITEM, catchupCount } from '../public/src/shared/items.mjs';
+import { kidsAt } from '../public/src/shared/places.mjs';
+import { stepCar, createCar } from '../public/src/shared/sim.mjs';
 const ok = (c, m) => { console.log((c ? 'OK   ' : 'FEHL ') + m); if (!c) process.exitCode = 1; };
 const map = JSON.parse(fs.readFileSync(new URL('../public/map_data.json', import.meta.url), 'utf8'));
 map.places = JSON.parse(fs.readFileSync(new URL('../public/places.json', import.meta.url), 'utf8'));
@@ -22,7 +22,7 @@ const evs = (c, k) => c.q.filter(m => m.k === k);
 
 // --- Banane: Auto fährt mit 27 m/s knapp (1,5 m) seitlich vorbei – früher oft übersprungen
 {
-  const { room, P, cs } = mk(2); const [A, B] = P;
+  const { room, P } = mk(2); const [A, B] = P;
   A.car.x = 100; A.car.y = 100; A.car.heading = 0; A.item = 'banana'; room.useItem(A);
   const bn = room.bananas[0]; B.car.finished = null; let hit = 0;
   for (const off of [0, 1, -1, 1.7, -1.7]) {

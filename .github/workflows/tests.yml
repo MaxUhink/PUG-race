@@ -1,0 +1,23 @@
+# Prüft jeden Push: alle Tests und die Codeprüfung. Ergebnis: GitHub → Actions → „Tests“.
+name: Tests
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: { group: 'tests-${{ github.ref }}', cancel-in-progress: true }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm install --no-save eslint@9 @eslint/js@9 globals@15
+      - run: npm run lint

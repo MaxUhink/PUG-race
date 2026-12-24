@@ -1,21 +1,38 @@
 <!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Netz-Test für das Schulnetz</title>
-<style>body{font:18px system-ui,Arial;max-width:680px;margin:20px auto;padding:0 14px}li{margin:10px 0}.ok{color:#1b7f2a}.no{color:#b3261e}small{color:#555;display:block}</style></head>
+<title>Netz- und Gerätetest – Ustinov-Rennen</title><meta name="description" content="Prüft, ob dieses Gerät und dieses Netz für das Ustinov-Rennen geeignet sind.">
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<style>body{font:18px/1.45 system-ui,Arial;max-width:680px;margin:20px auto;padding:0 14px;background:#1b2a3d;color:#fff}ul{list-style:none;padding:0}li{margin:8px 0;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.08)}.no{background:rgba(239,83,80,.35)}.warn{background:rgba(255,193,7,.25)}small{color:#c8d6e4;display:block}a{color:#ffd54f}button{font:700 17px system-ui;padding:12px 18px;border:0;border-radius:12px;background:#ffd54f;color:#1b2a3d}</style></head>
 <body>
-<h1>Netz-Test</h1>
-<p>Diese Seite einmal auf einem <b>Schul-PC</b> öffnen. Sie prüft, was im Schulnetz erreichbar ist.</p>
+<h1>Netz- und Gerätetest</h1>
+<p>Einmal auf einem Schul-iPad im Schulnetz öffnen. Geprüft wird nur die Verbindung zu diesem Spielserver, keine fremden Seiten. Es wird nichts gespeichert.</p>
 <ul id="r"></ul>
+<p><button id="kopie">Ergebnis kopieren</button></p>
+<p><a href="/">Zum Spiel</a></p>
 <script>
-const r = document.getElementById('r');
-function add(name, p, hint) {
-  const li = document.createElement('li'); li.textContent = name + ' … prüfe'; r.appendChild(li);
-  const t = setTimeout(() => done(false, 'Zeitüberschreitung'), 8000); let fin = false;
-  function done(ok, info) { if (fin) return; fin = true; clearTimeout(t); li.className = ok ? 'ok' : 'no'; li.textContent = (ok ? '✅ ' : '❌ ') + name; const s = document.createElement('small'); s.textContent = ok ? (info || '') : hint + (info ? ' (' + info + ')' : ''); li.appendChild(s); }
-  p(done);
+const r = document.getElementById('r'), zeilen = [];
+async function pruefe(name, tun, hinweis) {
+  const li = document.createElement('li'), s = document.createElement('small'); li.textContent = '⏳ ' + name; r.appendChild(li); let e;
+  try { e = await Promise.race([tun(), new Promise((_, n) => setTimeout(() => n(new Error('Zeitüberschreitung')), 15000))]); } catch (x) { e = { gut: 0, info: x.message }; }
+  const gut = e.gut ?? 2; li.className = ['no', 'warn', ''][gut]; li.textContent = ['❌ ', '⚠️ ', '✅ '][gut] + name; s.textContent = [e.info, gut < 2 ? hinweis : ''].filter(Boolean).join(' – '); li.appendChild(s); zeilen.push(li.textContent.replace(name, name + ': '));
 }
-add('Diese Webseite wurde geladen (https)', d => d(true, location.origin), '');
-add('Kartenserver OpenStreetMap (Overpass) erreichbar', d => fetch('https://overpass-api.de/api/status').then(x => d(x.ok, 'HTTP ' + x.status)).catch(e => d(false, e.message)), 'Spiel nutzt dann die auf GitHub vorbereitete Karte – kein Problem, solange die Seite selbst lädt.');
-add('WebSocket (Echtzeit-Verbindung) möglich', d => { try { const w = new WebSocket('wss://ws.postman-echo.com/raw'); w.onopen = () => { w.send('x'); }; w.onmessage = () => { d(true, 'Echo erhalten'); w.close(); }; w.onerror = () => d(false, 'Verbindung abgelehnt'); } catch (e) { d(false, e.message); } }, 'Multiplayer über WebSocket-Server wäre blockiert; Alternativen prüfen.');
-add('WebRTC (Direktverbindung zwischen Browsern) verfügbar', d => { try { const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] }); pc.createDataChannel('x'); let got = false; pc.onicecandidate = e => { if (e.candidate && !got) { got = true; d(true, 'ICE-Kandidat: ' + e.candidate.type); pc.close(); } }; pc.createOffer().then(o => pc.setLocalDescription(o)); } catch (e) { d(false, e.message); } }, 'Direktverbindungen wären blockiert.');
+const ws = () => new Promise((ok, no) => {
+  const w = new WebSocket(location.origin.replace(/^http/, 'ws') + '/ws'), t = []; let z = 0;
+  const ping = () => w.send(JSON.stringify({ t: 'ping', z: performance.now() }));
+  w.onopen = ping; w.onerror = () => no(new Error('Verbindung abgelehnt'));
+  w.onmessage = e => { const m = JSON.parse(e.data); if (m.t !== 'pong') return; t.push(performance.now() - m.z); if (++z < 10) return setTimeout(ping, 100); w.close(); t.sort((a, b) => a - b); const mitte = Math.round(t[5]), max = Math.round(t[9]); ok({ gut: mitte < 150 ? 2 : mitte < 400 ? 1 : 0, info: `Antwortzeit ${mitte} ms, längste ${max} ms` }); };
+});
+const tempo = async () => { const t = performance.now(), d = await (await fetch('map_data.json', { cache: 'no-store' })).arrayBuffer(), s = (performance.now() - t) / 1000; return { gut: s < 2 ? 2 : s < 6 ? 1 : 0, info: `Karte (${Math.round(d.byteLength / 1000)} KB) in ${s.toFixed(1).replace('.', ',')} s geladen` }; };
+const grafik = async () => { const g = document.createElement('canvas').getContext('webgl2'); if (!g) return { gut: 1, info: 'kein WebGL 2' }; const i = g.getExtension('WEBGL_debug_renderer_info'); return { info: String(g.getParameter(i ? i.UNMASKED_RENDERER_WEBGL : g.RENDERER)) }; };
+const speicher = async () => { try { localStorage.setItem('ur-test', '1'); localStorage.removeItem('ur-test'); return {}; } catch { return { gut: 1 }; } };
+(async () => {
+  await pruefe('Webseite über https', async () => ({ gut: location.protocol === 'https:' ? 2 : 1, info: location.host }), 'Ohne https bleibt der Bildschirm nicht von selbst an.');
+  await pruefe('Echtzeit-Verbindung (WebSocket)', ws, 'Ohne diese Verbindung geht der Mehrspieler-Modus nicht. Die Schul-IT muss „WebSocket (wss)“ für diese Adresse erlauben.');
+  await pruefe('Ladetempo', tempo, 'Die Geräte nacheinander statt gleichzeitig öffnen lassen; beim zweiten Mal geht es viel schneller.');
+  await pruefe('Browser aktuell genug', async () => ({ gut: HTMLScriptElement.supports?.('importmap') ? 2 : 0 }), 'iPadOS 16.4 oder neuer nötig.');
+  await pruefe('3D-Grafik', grafik, 'Das Spiel läuft hier in der einfachen 2D-Ansicht.');
+  await pruefe('Bildschirm bleibt an', async () => ({ gut: navigator.wakeLock ? 2 : 1 }), 'Automatische Sperre in den iPad-Einstellungen höher stellen.');
+  await pruefe('Einstellungen merken', speicher, 'Dieser Browser verbietet das Speichern. Das Spiel geht trotzdem, vergisst aber Name und Steuerung beim Schließen.');
+})();
+document.getElementById('kopie').onclick = async e => { const t = 'Netz- und Gerätetest ' + new Date().toLocaleString('de-DE') + '\n' + navigator.userAgent + '\n' + zeilen.join('\n'); try { await navigator.clipboard.writeText(t); e.target.textContent = '✓ kopiert'; } catch { prompt('Text markieren und kopieren:', t); } };
 </script></body></html>

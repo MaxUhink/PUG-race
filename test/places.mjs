@@ -2,9 +2,9 @@
 import fs from 'node:fs';
 import { buildWorld } from '../public/src/shared/world.mjs';
 import { buildCourse } from '../public/src/shared/course.mjs';
-import { courseConfig, COURSES } from '../public/src/shared/config.mjs';
+import { courseConfig } from '../public/src/shared/config.mjs';
 import { placeBoxes } from '../public/src/shared/items.mjs';
-import { kidsAt, KID } from '../public/src/shared/places.mjs';
+import { kidsAt } from '../public/src/shared/places.mjs';
 import { Race, stepCar, createCar, NO_INPUT } from '../public/src/shared/sim.mjs';
 let ok = 0, bad = 0; const t = (n, c) => { c ? ok++ : (bad++, console.log('FEHL', n)); };
 const map = JSON.parse(fs.readFileSync(new URL('../public/map_data.json', import.meta.url)));

@@ -1,18 +1,25 @@
 {
-  "name": "ustinov-race-3d",
-  "version": "0.1.0",
-  "type": "module",
+  "name": "pug-race",
+  "version": "1.0.0",
   "private": true,
-  "description": "2D-Top-Down-Autorennen rund um die Peter-Ustinov-Gesamtschule Monheim (OSM-Daten)",
+  "type": "module",
+  "description": "Ustinov-Rennen 3D: Mehrspieler-Rennspiel im Browser rund um die Peter-Ustinov-Gesamtschule Monheim am Rhein",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MaxUhink/PUG-race.git"
+  },
   "scripts": {
-    "fetch-map": "node scripts/fetch-map.mjs",
-    "demo-map": "node scripts/make-demo-map.mjs",
-    "check": "node scripts/check-course.mjs",
     "start": "node server.mjs",
-    "test": "node test/collision.mjs && node test/room.mjs && node test/items.mjs && node test/hostfx.mjs && node test/balance.mjs && node test/progress.mjs && node test/totals.mjs && node test/soccer.mjs && node test/places.mjs && node test/teamrace.mjs && node test/pugs.mjs && node test/items2.mjs && node test/items3.mjs && node test/relay.mjs && node test/models.mjs"
+    "test": "node test/alle.mjs",
+    "lint": "eslint .",
+    "vorladen": "node scripts/vorladen.mjs",
+    "postinstall": "node scripts/packen.mjs",
+    "check": "node scripts/check-course.mjs",
+    "fetch-map": "node scripts/fetch-map.mjs",
+    "demo-map": "node scripts/make-demo-map.mjs"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20 <25"
   },
   "dependencies": {
     "qrcode": "^1.5.4",

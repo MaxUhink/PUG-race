@@ -2,7 +2,6 @@
 import fs from 'node:fs';
 import { Room } from '../server/room.mjs';
 import { buildWorld } from '../public/src/shared/world.mjs';
-import { ITEM } from '../public/src/shared/items.mjs';
 const ok = (c, m) => { console.log((c ? 'OK   ' : 'FEHL ') + m); if (!c) process.exitCode = 1; };
 const map = JSON.parse(fs.readFileSync(new URL('../public/map_data.json', import.meta.url), 'utf8'));
 const room = new Room(() => buildWorld(map), { hostPassword: 'x' });

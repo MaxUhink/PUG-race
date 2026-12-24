@@ -90,6 +90,7 @@ export class NetSession {
     const r = this.race, was = r.phase; r.phase = m.ph; this.mark = performance.now(); this.base = { countdown: m.cd, time: m.time };
     if (m.ph === 'running' && was !== 'running') r.time = m.time;
     this.total = m.n || this.total;
+    if (m.cars) { const da = new Set(m.cars.map(a => a[0])); for (const id of r.cars.keys()) if (id !== this.localId && !da.has(id)) r.cars.delete(id); }      // entfernt oder gegangen: kein Geisterauto
     for (const a of m.cars || []) {
       if (a[0] === this.localId) continue;
       let c = r.cars.get(a[0]);
@@ -149,7 +150,7 @@ export class NetSession {
   bump() {              // Lehrer-Effekt Rempeln: das eigene Fahrzeug prallt von anderen ab (jeder Browser rechnet für sein Fahrzeug)
     const me = this.me, soccer = !(this.bumpT > 0);                                  // weich = normales Berühren; Lehrer-Effekt 'Rempeln' = kräftig
     for (const c of this.race.cars.values()) {
-      if (c === me || c.finished || c.tx === undefined || (c.flags & (16 | 64 | 128))) continue;
+      if (c === me || c.finished || c.tx === undefined || (c.flags & (16 | 64 | 128 | 256))) continue;
       if (this.mode === 'soccer' && c.team === me.team) continue;          // im eigenen Team berührt man sich nicht
       const h = this.contact(me, c); if (!h) continue;
       me.x += h.nx * h.pen; me.y += h.ny * h.pen;
@@ -163,7 +164,7 @@ export class NetSession {
     for (const c of this.race.cars.values()) {
       if (c === me || c.tx === undefined) continue;
       if (c.ox) { const k = Math.exp(-dt * 3); c.ox *= k; c.oy *= k; if (Math.abs(c.ox) + Math.abs(c.oy) < 0.02) c.ox = c.oy = 0; }
-      if ((!ram && !bump) || c.finished || (c.flags & (16 | 64 | 128)) || (this.mode === 'soccer' && c.team === me.team)) continue;
+      if ((!ram && !bump) || c.finished || (c.flags & (16 | 64 | 128 | 256)) || (this.mode === 'soccer' && c.team === me.team)) continue;
       const h = this.contact(c, me, ram ? 1.0 : 0.25); if (!h) continue;
       const f = ram ? 5 : 1.5; c.ox = (c.ox || 0) + h.nx * f; c.oy = (c.oy || 0) + h.ny * f;
       if (ram && (!c._hitT || performance.now() > c._hitT)) { c._hitT = performance.now() + 900; this.onFx?.({ t: 'ev', k: 'ramHit', who: c.name }); }

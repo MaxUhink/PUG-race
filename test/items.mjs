@@ -35,9 +35,8 @@ const st = await cl[0].next(m => m.t === 'start'); const slot = Object.fromEntri
 ok(st.sig.endsWith(':' + boxes.length), 'Signatur enthält Boxenzahl ' + st.sig);
 const bots = cl.map((c, i) => { const n = names[i], sl = slot[n]; const hw = course.route.pointAt(-6).hw; return { c, n, s: -(6 + 6 * Math.floor(sl / 3)), lat: ((sl % 3) - 1) * Math.min(3.4, hw * 0.5), v: n === 'Leader' ? 21 : 17, want: want[n], hist: [], pos: null }; });
 await new Promise(r => setTimeout(r, 3300));
-const T0 = Date.now(); let lastFx = {};
+
 const iv = setInterval(() => {
-  const t = (Date.now() - T0) / 1000;
   for (const b of bots) {
     if (b.n === 'Leader' && b.s > 0) b.s += 0; 
     b.s += b.v * 0.05;
@@ -50,11 +49,11 @@ const log = n => cl[names.indexOf(n)];
 try {
   // Einsammeln
   for (const n of ['Boost', 'Dunkel', 'Rakete']) { const e = await log(n).next(m => m.t === 'ev' && m.k === 'pick', 40000); ok(e.item === want[n].b.type, `${n} sammelt ${e.item} ein`); bots.find(b => b.n === n).v = 0; }   // danach stehen bleiben (sonst überschreibt die nächste Box das Item)
-  const s1 = await log('Boost').next(m => m.t === 's' && m.me && m.me.item === 'boost'); ok(true, 'Item steht im Spielstand (me.item)');
+  await log('Boost').next(m => m.t === 's' && m.me && m.me.item === 'boost'); ok(true, 'Item steht im Spielstand (me.item)');
   const seenBox = await cl[3].next(m => m.t === 's' && m.bx && m.bx.length > 0); ok(seenBox.bx.length > 0, 'eingesammelte Box ist für alle ausgeblendet');
   // Boost
   log('Boost').send({ t: 'use' }); const fb = await log('Boost').next(m => m.t === 'fx' && m.k === 'boost'); ok(fb.d === 3, 'Boost: 3 s');
-  const sf = await log('Boost').next(m => m.t === 's' && m.cars.find(a => a[0] === log('Boost').id)[6] & 2); ok(true, 'Boost-Flagge sichtbar für alle');
+  await log('Boost').next(m => m.t === 's' && m.cars.find(a => a[0] === log('Boost').id)[6] & 2); ok(true, 'Boost-Flagge sichtbar für alle');
   // Sonnenfinsternis
   log('Dunkel').send({ t: 'use' }); const fe = await cl[3].next(m => m.t === 'fx' && m.k === 'eclipse'); ok(fe.d === 1.5, 'Sonnenfinsternis bei anderen: 1,5 s (3/4 dunkel)');
   ok(!log('Dunkel').q.some(m => m.t === 'fx' && m.k === 'eclipse'), 'nicht beim Auslöser');

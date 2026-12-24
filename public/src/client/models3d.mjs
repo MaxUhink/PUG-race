@@ -9,7 +9,7 @@ function mat(color, opts = {}) {
   if (!mats.has(k)) mats.set(k, color === GLASS ? new THREE.MeshPhongMaterial({ color, shininess: 120, specular: '#9fb4cc', ...opts }) : ['#1b1b1b', '#111'].includes(color) ? new THREE.MeshLambertMaterial({ color, ...opts }) : new THREE.MeshPhongMaterial({ color, shininess: 45, specular: '#3a3a3a', ...opts }));
   return mats.get(k);
 }
-const BOX = new THREE.BoxGeometry(1, 1, 1), CYL = new THREE.CylinderGeometry(1, 1, 1, 12), SPH = new THREE.SphereGeometry(1, 12, 8), CONE = new THREE.ConeGeometry(1, 1, 10);
+const BOX = new THREE.BoxGeometry(1, 1, 1), CYL = new THREE.CylinderGeometry(1, 1, 1, 12), SPH = new THREE.SphereGeometry(1, 12, 8);
 function part(g, geo, color, [x, y, z], [sx, sy, sz], rot, opts) {
   const m = new THREE.Mesh(geo, typeof color === 'string' ? mat(color, opts) : color);
   m.position.set(x, y, z); m.scale.set(sx, sy, sz); if (rot) m.rotation.set(rot[0] || 0, rot[1] || 0, rot[2] || 0);
@@ -22,7 +22,7 @@ function wheel(g, x, z, r = 0.38, w = 0.3) {
   part(g, CYL, '#9aa3ad', [x, r, z + Math.sign(z) * w * 0.52], [r * 0.5, 0.02, r * 0.5], [Math.PI / 2, 0, 0]);
   return m;
 }
-const GLASS = '#1d2b3e', SKIN = '#f1c9a0';
+const GLASS = '#1d2b3e';
 const lighter = (c, f) => '#' + new THREE.Color(c).lerp(new THREE.Color('#ffffff'), f).getHexString();
 const darker = (c, f) => '#' + new THREE.Color(c).lerp(new THREE.Color('#000000'), f).getHexString();
 
@@ -164,9 +164,10 @@ export function animateVehicle(g, kind, t, speed) {
   if (blend) { const dt = Math.min(0.1, Math.max(0, t - (g.userData.t ?? t))); g.userData.t = t; for (const w of g.userData.spin) w.h.rotation.z -= speed * dt / w.r; }
   else if (kind !== 'horse' && kind !== 'squirrel' && kind !== 'snail') return;
   const f = Math.min(1, Math.abs(speed) / 8);
-  g.traverse(o => {
+  if (!g.userData.mit) { const m = g.userData.mit = []; g.traverse(o => { if (o.userData.leg || o.userData.tail) m.push(o); }); }      // Beine und Schweif nur einmal suchen
+  for (const o of g.userData.mit) {
     if (o.userData.leg) o.rotation.z = Math.sin(t * 12) * 0.5 * f * o.userData.leg;
     if (o.userData.tail) o.rotation.x = Math.sin(t * 6) * 0.25 * (0.3 + f);
-  });
+  }
   if (kind === 'squirrel' && !blend) g.children[0].position.y = 0.55 + Math.abs(Math.sin(t * 10)) * 0.25 * f;
 }

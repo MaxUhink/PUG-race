@@ -3,14 +3,14 @@ import { breite, hoehe } from './sicht.mjs';
 import { zoom } from './zoom.mjs';
 import { hopOf } from './session.mjs';
 import { soccerStations, STATION_R } from '../shared/arena.mjs';
-import { CAR, PHYS, ROAD_STYLE, ROAD_WIDTH, DEFAULT_ROAD_WIDTH } from '../shared/config.mjs';
+import { CAR, PHYS, ROAD_STYLE } from '../shared/config.mjs';
 import { ITEMS } from '../shared/items.mjs';
-import { kidsAt, PLACE_ICON } from '../shared/places.mjs';
+import { kidsAt, KID, PLACE_ICON } from '../shared/places.mjs';
 import { drawVehicle } from './vehicles.mjs';
 import { buildScenery } from './scenery.mjs';
 
-const imgRing = new Image(); imgRing.src = 'assets/pug-ring.png';
-const imgLogo = new Image(); imgLogo.src = 'assets/pug-logo.png';
+const imgRing = new Image(); imgRing.src = 'assets/pug-ring.webp';
+const imgLogo = new Image(); imgLogo.src = 'assets/pug-logo.webp';
 const ready = im => im.complete && im.naturalWidth > 0;
 
 const COL = {
@@ -26,7 +26,6 @@ export function createRenderer(canvas, world, course) {
   const skids = [];   // Reifenspuren [x1,y1,x2,y2,alpha]
 
   const poly = pts => { const p = new Path2D(); pts.forEach((q, i) => i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1])); p.closePath(); return p; };
-  const line = pts => { const p = new Path2D(); pts.forEach((q, i) => i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1])); return p; };
 
   // Straßen: je Typ ein Pfad, damit nur ~10 Strokes pro Frame nötig sind
   // … und in 120-m-Kacheln zerlegt: pro Bild werden nur die sichtbaren Kacheln gezeichnet (wichtig für langsame Handys)
@@ -337,7 +336,7 @@ export function createRenderer(canvas, world, course) {
       for (const sp of course.places?.spots || []) {
         if (sp.x < vx0 - 30 || sp.x > vx1 + 30 || sp.y < vy0 - 30 || sp.y > vy1 + 30) continue;
         if (sp.zebra) { ctx.save(); ctx.translate(sp.x, sp.y); ctx.rotate(Math.atan2(sp.ty, sp.tx)); ctx.fillStyle = 'rgba(255,255,255,.92)'; for (let i = -3; i <= 3; i++) ctx.fillRect(i * 1.3 - .45, -sp.hw, .9, sp.hw * 2); ctx.restore(); }
-        if (clk > 8) for (const k of kidsAt(sp, clk)) {
+        if (clk > KID.startAfter) for (const k of kidsAt(sp, clk)) {
           const bob = k.walking ? Math.sin(clk * 9 + k.i) * .12 : 0;
           ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.arc(k.x + .2, k.y + .2, .8, 0, 7); ctx.fill();
           ctx.save(); ctx.translate(k.x, k.y + bob); ctx.scale(1.45, 1.45); ctx.translate(-k.x, -(k.y + bob));   // größer
@@ -399,12 +398,13 @@ export function createRenderer(canvas, world, course) {
       for (const r of [...session.rockets, ...(session.srk || [])]) { ctx.save(); ctx.translate(r[0], r[1]); ctx.rotate(r[2]); ctx.fillStyle = 'rgba(255,140,0,.85)'; ctx.beginPath(); ctx.moveTo(-1.2, -.5); ctx.lineTo(-3 - Math.random(), 0); ctx.lineTo(-1.2, .5); ctx.fill(); ctx.fillStyle = '#e0e0e0'; ctx.beginPath(); ctx.roundRect(-1.4, -.6, 2.8, 1.2, .5); ctx.fill(); ctx.fillStyle = '#e53935'; ctx.beginPath(); ctx.arc(1.4, 0, .6, 0, 7); ctx.fill(); ctx.restore(); }
       ctx.textBaseline = 'alphabetic';
     }
-    for (const c of session.race.cars.values()) {          // Stern: bunt wechselnder Ring
+    const dabei = [...session.race.cars.values()].filter(c => !(c.flags & (128 | 256)) && !c.benched);          // Staffel: Wartende sind nicht auf der Strecke; 256 = Verbindung verloren
+    for (const c of dabei) {          // Stern: bunt wechselnder Ring
       if (!((c.flags & 16) || (c === session.me && c.starT > 0))) continue;
       const hue = (performance.now() / 4) % 360; ctx.strokeStyle = `hsl(${hue},95%,55%)`; ctx.lineWidth = .7;
       ctx.beginPath(); ctx.arc(c.x, c.y, 3.1, 0, Math.PI * 2); ctx.stroke();
     }
-    for (const c of session.race.cars.values()) {          // Rammbock aktiv: goldener, pulsierender Schild
+    for (const c of dabei) {          // Rammbock aktiv: goldener, pulsierender Schild
       if (!((c.flags & 8) || (c === session.me && c.ramT > 0))) continue;
       const pr = 2.6 + 0.3 * Math.sin(performance.now() / 80);
       ctx.fillStyle = 'rgba(255,193,7,.22)'; ctx.strokeStyle = 'rgba(255,160,0,.95)'; ctx.lineWidth = .4;
@@ -412,13 +412,13 @@ export function createRenderer(canvas, world, course) {
     }
     if (session.bumpT > 0) {          // Lehrer-Effekt Rempeln: Ring um jedes Fahrzeug
       ctx.strokeStyle = 'rgba(255,90,60,.85)'; ctx.lineWidth = .35;
-      for (const c of session.race.cars.values()) { ctx.beginPath(); ctx.arc(c.x, c.y, 2.1, 0, Math.PI * 2); ctx.stroke(); }
+      for (const c of dabei) { ctx.beginPath(); ctx.arc(c.x, c.y, 2.1, 0, Math.PI * 2); ctx.stroke(); }
     }
     if (view) {
       const sc = Math.max(1, 22 / (CAR.length * cam.ppm));       // Fahrzeuge vergrößert, damit man sie auf der Tafel erkennt
-      for (const c of session.race.cars.values()) drawCar(c, c.color || '#1e88e5', c.name ?? String(c.id), false, sc, view.labelPx || 15);
+      for (const c of dabei) drawCar(c, c.color || '#1e88e5', c.name ?? String(c.id), false, sc, view.labelPx || 15);
     } else {
-      for (const c of session.race.cars.values()) if (c !== car && !(c.flags & 128) && !c.benched && c.x > vx0 - 6 && c.x < vx1 + 6 && c.y > vy0 - 6 && c.y < vy1 + 6) drawCar(c, c.color || '#1e88e5', c.name ?? String(c.id), false);
+      for (const c of dabei) if (c !== car && c.x > vx0 - 6 && c.x < vx1 + 6 && c.y > vy0 - 6 && c.y < vy1 + 6) drawCar(c, c.color || '#1e88e5', c.name ?? String(c.id), false);
       const own = car === session.me;             // Staffel: Kamera auf dem Team-Auto – dann ohne „DU“-Markierung
       if (own) drawMine(car);
       drawCar(car, car.color || '#e53935', car.name ?? '', own);
@@ -452,4 +452,3 @@ export function createRenderer(canvas, world, course) {
   return { render, reset, toggleDebug: () => (debug = !debug), cam, screenToWorld, worldToScreen, angle: () => cam.a || 0 };
 }
 
-function centroid(pts) { let x = 0, y = 0; for (const p of pts) { x += p[0]; y += p[1]; } return [x / pts.length, y / pts.length]; }

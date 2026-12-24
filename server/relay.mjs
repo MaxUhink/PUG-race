@@ -55,13 +55,13 @@ export class Relay {
     const g = gs[(c.next - 1 + G) % G], h = Math.atan2(g.ty, g.tx), v = Math.min(Math.hypot(c.vx, c.vy) * 0.7, 18);
     const nc = to.car;
     Object.assign(nc, { x: g.x + g.tx * 2, y: g.y + g.ty * 2, heading: h, vx: Math.cos(h) * v, vy: Math.sin(h) * v, lap: c.lap, next: c.next, lapStart: c.lapStart, lapTimes: [...c.lapTimes], best: c.best, finished: null });
-    to.bench = false; to.item = null; to.stunUntil = 0; to.boostUntil = 0; to.ramUntil = 0; to.starUntil = 0; to.lastT = 0; to.lastGood = { x: nc.x, y: nc.y };
+    to.bench = false; to.item = null; to.stunUntil = 0; to.boostUntil = 0; to.ramUntil = 0; to.starUntil = 0; to.lastT = 0;
     from.bench = true; from.item = null;
     t.active = to.id; t.activeP = to;
     to.conn?.send({ t: 'reset', x: r1(nc.x), y: r1(nc.y), h: r2(h), v: r1(v) });
     to.conn?.send({ t: 'ev', k: 'msg', big: true, text: `🏃 Du bist dran! Teil ${t.leg + 1} von ${this.K} – los!` });
     for (const id of t.members) if (id !== to.id) R.players.get(id)?.conn?.send({ t: 'ev', k: 'msg', text: nextLeg ? `🔁 Übergabe: ${from.name} → ${to.name}` : `🔁 ${from.name} ist weg – ${to.name} übernimmt` });
-    R.log(`Staffel ${t.name}: ${from.name} → ${to.name} (Teil ${t.leg + 1}/${this.K})`);
+    R.log(`Staffel ${t.name}: Übergabe (Teil ${t.leg + 1}/${this.K})`);
   }
   finish(t, p) {
     t.done = { place: ++this.finishCount, time: p.car.finished.time };
@@ -81,7 +81,8 @@ export class Relay {
     }
   }
   lateJoin(p) {          // Nachzügler kommt ins kleinste Team und wartet auf einen späteren Teil
-    const t = [...this.teams].sort((a, b) => a.members.length - b.members.length)[0]; if (!t) return;
+    const offen = this.teams.filter(q => !q.done), t = [...(offen.length ? offen : this.teams)].sort((a, b) => a.members.length - b.members.length)[0]; if (!t) return;      // möglichst in ein Team, das noch fährt
+    if (t.done) p.car.finished = { ...t.done };                    // alle Teams im Ziel: sonst würde das Rennen auf diese Person warten
     p.team = t.k; t.members.push(p.id); p.bench = true;
     const n = t.members.length;      // kommende Teile im ganzen Team neu verteilen (gleiche Regel wie driverFor), sonst zeigt die Anzeige den falschen Teil an
     t.members.forEach((id, i) => { const q = this.room.players.get(id); if (!q) return; q.legs = (q.legs || []).filter(j => j <= t.leg); for (let j = t.leg + 1; j < this.K; j++) if (j % n === i) q.legs.push(j); });

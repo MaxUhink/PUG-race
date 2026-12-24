@@ -99,7 +99,7 @@ function addNeubauFront(world, grp, pts) {
   // Logo an der Fassade (oben, rechts vom Vordach von der Straße aus gesehen = westlich)
   const m = new THREE.MeshBasicMaterial({ transparent: true }); const lg = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m);
   lg.position.copy(at(0.34, 0.08, 8.4)); lg.rotation.y = yaw; lg.visible = false; grp.add(lg);
-  const img = new Image(); img.onload = () => { const t = new THREE.Texture(img); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; m.map = t; m.needsUpdate = true; lg.scale.set(2.8, 2.8 * img.naturalHeight / img.naturalWidth, 1); lg.visible = true; }; img.src = 'assets/pug-logo.png';
+  const img = new Image(); img.onload = () => { const t = new THREE.Texture(img); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; m.map = t; m.needsUpdate = true; lg.scale.set(2.8, 2.8 * img.naturalHeight / img.naturalWidth, 1); lg.visible = true; }; img.src = 'assets/pug-logo.webp';
 }
 
 const inPoly = (x, y, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
@@ -339,7 +339,7 @@ export function buildStatic(world) {
   });
   if (neubau) addNeubauFront(world, grp, neubau.pts);      // Neubau an der Falkenstraße (2026, Foto der AG): Vordach mit Schriftzug, PUG-Logo
   if (world.mainSchoolCenter) {                                    // Schullogo groß auf dem Schulhof
-    const img = new Image(); img.src = 'assets/pug-logo.png';
+    const img = new Image(); img.src = 'assets/pug-logo.webp';
     const m = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6 });
     const logo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m); logo.rotation.x = -Math.PI / 2; logo.position.set(world.mainSchoolCenter[0], 0.04, world.mainSchoolCenter[1]); logo.visible = false;
     img.onload = () => { const t = new THREE.Texture(img); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; m.map = t; m.needsUpdate = true; logo.scale.set(64, 64 * img.naturalHeight / img.naturalWidth, 1); logo.visible = true; };

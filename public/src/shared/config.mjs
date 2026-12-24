@@ -25,8 +25,6 @@ export const ROAD_STYLE = {   // Füllfarbe je highway-Tag (Rest: default)
 export const COURSE = {
   // Reihenfolge der Straßen des Rundkurses. Die erste ist die Start-/Zielstraße.
   streets: ['Falkenstraße', 'Rabenstraße', 'Knipprather Straße'],
-  // Straßen, deren Namen in der Karte vorhanden sein sollten (nur für Warnungen)
-  expectedStreets: ['Falkenstraße', 'Rabenstraße', 'Knipprather Straße', 'Baumberger Chaussee'],
   startOffset: 22,        // Start-/Ziellinie so viele Meter hinter dem Knoten (nicht mitten auf der Kreuzung)
   gateSpacing: 110,       // Checkpoint-Abstand (m)
   gateExtra: 4,           // Checkpoint-Breite = Fahrbahn + 2*gateExtra
@@ -55,13 +53,11 @@ export const CAR = { length: 4.2, width: 1.9, circleR: 1.0, circleOffsets: [-1.4
 
 export const PHYS = {
   accel: 15, brake: 32, reverseAccel: 22, maxReverse: 14,   // Rückwärts kräftiger: von der Wand schnell wieder weg
-  maxSpeed: 27, maxSpeedGrass: 8,          // m/s  (27 m/s = 97 km/h; zwischen der ersten Version 31 und der langsamen 23)
+  maxSpeed: 27,                            // m/s  (27 m/s = 97 km/h; zwischen der ersten Version 31 und der langsamen 23)
   coastRoad: 0.25, coastGrass: 1.2,
   maxTurn: 2.0,                            // rad/s bei idealer Geschwindigkeit
   grip: 8.0, gripHandbrake: 1.3,           // seitliche Dämpfung (1/s): kleiner = mehr Drift
-  // Neben der Fahrbahn wird es stufenweise langsamer (Abstand zum Fahrbahnrand):
-  //   Gehweg bis 2,5 m: 75 %   Grünstreifen bis 6 m: 50 %   danach Wiese (maxSpeedGrass)
-  sidewalk: 2.5, sidewalkMul: 0.75, verge: 6, vergeMul: 0.5,
+  sidewalk: 2.5, verge: 6,                 // Gehweg bis 2,5 m, Grünstreifen bis 6 m neben der Fahrbahn (Tempo dort: offroadMul unten)
   latGrip: 16,                             // max. Querbeschleunigung (m/s²): schnelle Kurven gehen nicht mehr mit Vollgas -> vor Ecken bremsen
   restitution: 0.45, wallFriction: 0.985   // Wandreibung nur einmal pro Schritt: an der Wand entlang nicht mehr „klebrig“
 };

@@ -3,9 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, interactive-widget=resizes-content">
-<title>3D – Ustinov-Rennen</title>
-<meta name="claude:search" content="Top-down 2D multiplayer racing game for a school class on the real street map around the Peter-Ustinov-Gesamtschule in Monheim am Rhein: lobby, teacher-controlled start, items, live standings and a podium ceremony. Keyboard, touch buttons or a virtual steering wheel.">
+<title>Ustinov-Rennen</title>
+<meta name="description" content="Mehrspieler-Rennspiel der Peter-Ustinov-Gesamtschule Monheim am Rhein: Rennen, Staffel und Fußball in 3D auf den echten Straßen rund um die Schule.">
+<meta name="theme-color" content="#1b2a3d">
+<link rel="icon" href="favicon.ico" sizes="32x32"><link rel="icon" href="assets/symbol.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="assets/symbol-180.png">
+<link rel="manifest" href="spiel.webmanifest"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="PUG-Rennen">
 <link rel="stylesheet" href="ui.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+<!-- Vorladen Anfang (erzeugt mit: npm run vorladen) -->
+<link rel="modulepreload" href="src/client/main.mjs"><link rel="modulepreload" href="src/client/speicher.mjs"><link rel="modulepreload" href="src/shared/world.mjs"><link rel="modulepreload" href="src/shared/config.mjs"><link rel="modulepreload" href="src/shared/geometry.mjs"><link rel="modulepreload" href="src/client/sicht.mjs"><link rel="modulepreload" href="src/shared/course.mjs"><link rel="modulepreload" href="src/shared/places.mjs"><link rel="modulepreload" href="src/shared/osm.mjs"><link rel="modulepreload" href="src/client/session.mjs"><link rel="modulepreload" href="src/shared/sim.mjs"><link rel="modulepreload" href="src/shared/items.mjs"><link rel="modulepreload" href="src/shared/arena.mjs"><link rel="modulepreload" href="src/client/input.mjs"><link rel="modulepreload" href="src/client/layout.mjs"><link rel="modulepreload" href="src/client/zoom.mjs"><link rel="modulepreload" href="src/shared/teams.mjs"><link rel="modulepreload" href="src/client/render.mjs"><link rel="modulepreload" href="src/client/vehicles.mjs"><link rel="modulepreload" href="src/client/scenery.mjs"><link rel="modulepreload" href="src/client/render3d.mjs"><link rel="modulepreload" href="vendor/three.module.js"><link rel="modulepreload" href="src/client/welt3d.mjs"><link rel="modulepreload" href="src/client/objekte.mjs"><link rel="modulepreload" href="vendor/addons/utils/BufferGeometryUtils.js"><link rel="modulepreload" href="src/client/blender.mjs"><link rel="modulepreload" href="vendor/addons/loaders/GLTFLoader.js"><link rel="modulepreload" href="src/client/stoffe.mjs"><link rel="modulepreload" href="src/client/parken.mjs"><link rel="modulepreload" href="src/client/gruen.mjs"><link rel="modulepreload" href="src/client/models3d.mjs"><link rel="modulepreload" href="src/client/vorschau.mjs"><link rel="modulepreload" href="src/client/minimap.mjs"><link rel="modulepreload" href="src/client/mapsource.mjs"><link rel="modulepreload" href="src/client/net.mjs"><link rel="modulepreload" href="src/client/podium.mjs"><link rel="modulepreload" href="src/client/audio.mjs"><link rel="modulepreload" href="src/client/ustinov.mjs"><link rel="modulepreload" href="src/client/wach.mjs"><link rel="modulepreload" href="src/client/messung.mjs">
+<!-- Vorladen Ende -->
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #8fbf7a; font-family: system-ui, "Segoe UI", Arial, sans-serif; color: #fff; }
   canvas#game, canvas#game2d { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
@@ -19,6 +26,7 @@
   #help { left: 14px; bottom: 14px; max-width: calc(50vw - 70px); font-size: 13px; font-weight: 600; color: #cfe3f7; }
   #err { inset: 0; margin: auto; width: min(640px, 90vw); height: fit-content; background: rgba(160, 30, 30, .95); font-size: 16px; white-space: pre-wrap; }
   .hidden { display: none; }
+  body:not(.ingame) #hud, body:not(.ingame) #miniWrap { visibility: hidden; }      /* beim Laden keine leeren Kästen */
   #src { position: fixed; left: 50%; bottom: 4px; transform: translateX(-50%); font-size: 11px; color: rgba(255,255,255,.7); text-shadow: 0 1px 2px #000; }
   /* Touch (Handy/iPad) */
   .tbtn { position: fixed; z-index: 5; border: 0; border-radius: 18px; background: rgba(10,18,28,.55); color: #fff; font: 800 22px system-ui, Arial; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -206,7 +214,7 @@ body.touch.soccer.ingame:not(.c-pad):not(.c-finger) #abBar { flex-direction: col
 <div id="err" class="box hidden"></div>
 <div id="src"></div>
 <div id="lobby" class="panel hidden"><div class="card">
-  <div class="logoPlate"><img src="assets/pug-logo.png" alt="Peter-Ustinov-Gesamtschule"></div>
+  <div class="logoPlate"><img src="assets/pug-logo.webp" alt="Peter-Ustinov-Gesamtschule"></div>
   <div class="mentor"><img src="assets/ustinov.jpg" alt="Sir Peter Ustinov"><div class="bubble"><div id="quote"></div><small>Sir Peter Ustinov (1921–2004), Namensgeber unserer Schule · augenzwinkernder Spielgruß, kein echtes Zitat</small></div></div>
   <div id="motto" class="motto"></div>
   <details class="infobox"><summary>🎁 Items und Effekte auf der Strecke – kurz erklärt</summary>
@@ -214,7 +222,7 @@ body.touch.soccer.ingame:not(.c-pad):not(.c-finger) #abBar { flex-direction: col
     <ul>
       <li><b>⚡ Boost</b> – 3 s lang deutlich schneller.</li>
       <li><b>🚀 Rakete</b> – fliegt zum nächsten Fahrzeug vor dir und lässt es 1 s schleudern. Ist niemand vor dir, behältst du sie.</li>
-      <li><b>🌑 Sonnenfinsternis</b> – alle anderen sehen ½ s lang nichts. Gibt es nur einmal pro Strecke, immer an derselben Stelle.</li>
+      <li><b>🌑 Sonnenfinsternis</b> – alle anderen sehen 1½ s lang nichts. Gibt es nur einmal pro Strecke, immer an derselben Stelle.</li>
       <li><b>🐏 Rammbock</b> – 3 s lang schiebst du andere kräftig weg, dich selbst kann niemand wegschieben.</li>
       <li><b>🍌 Banane</b> – wird hinter dir abgelegt; wer drüberfährt, dreht sich 1 s. <b>⭐ Stern</b> – 3 s unverwundbar und schneller. <b>❓ Überraschung</b> – wer hinten liegt, bekommt eher die guten Items.</li>
       <li><b>🌠 Katapult</b> – nur die Letzten sehen diese Box: sie setzt dich sofort auf etwa Platz 5. <b>🎯 Spitzen-Rakete</b> – ist jemand weit enteilt, geben alle Boxen diese Rakete: sie stoppt den Führenden 3 s.</li>
@@ -278,7 +286,6 @@ body.touch.soccer.ingame:not(.c-pad):not(.c-finger) #abBar { flex-direction: col
 <div id="rotHint">🔄 Gerät quer halten – dann siehst du mehr</div>
 <div id="dark" class="hidden"></div>
 <div id="conn" class="box hidden" style="left:50%;top:14px;transform:translateX(-50%);z-index:40;background:rgba(190,60,20,.95)">Verbindung unterbrochen – verbinde neu …</div>
-<script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
 <script type="module" src="src/client/main.mjs"></script>
 </body>
 </html>

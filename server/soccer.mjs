@@ -78,7 +78,7 @@ export class Soccer {
     else {
       let best = 0.62;
       for (const q of this.racers()) {
-        if (q === p || q.team !== p.team || q.stunUntil > t) continue;
+        if (q === p || q.team !== p.team || q.stunUntil > t || !q.connected) continue;
         const dx = q.car.x + (q.car.vx || 0) * 0.5 - c.x, dy = q.car.y + (q.car.vy || 0) * 0.5 - c.y, d = Math.hypot(dx, dy); if (d < 10 || d > 110) continue;
         const a = wrap(Math.atan2(dy, dx) - c.heading); if (Math.abs(a) < best) { best = Math.abs(a); target = q; dir = c.heading + a * 0.8; }
       }
@@ -128,11 +128,12 @@ export class Soccer {
         b.x += b.vx * h; b.y += b.vy * h; const f = Math.exp(-0.7 * h); b.vx *= f; b.vy *= f;
         const hw = F.W / 2 - BALL_R, hl = F.L / 2 - BALL_R, inGoal = Math.abs(b.y) < F.goalW / 2 - BALL_R && this.lockLeft() <= 0;
         if (b.y < -hw) { b.y = -hw; b.vy = Math.abs(b.vy) * 0.8; } if (b.y > hw) { b.y = hw; b.vy = -Math.abs(b.vy) * 0.8; }
+        if (Math.abs(b.x) > hl && this.lockLeft() > 0 && Math.abs(b.y) < F.goalW / 2 - BALL_R) this.gesperrt(b);
         if (!inGoal) { if (b.x < -hl) { b.x = -hl; b.vx = Math.abs(b.vx) * 0.8; } if (b.x > hl) { b.x = hl; b.vx = -Math.abs(b.vx) * 0.8; } }
         else if (Math.abs(b.x) > F.L / 2 + BALL_R) return this.goal(b.x > 0 ? 'r' : 'b', b);     // rechts liegt das Tor von Blau -> Tor für Rot
         const fr = (i + 1) / sub;
         for (const p of ps) {
-          if (p.stunUntil > t || p.airUntil > t) continue;                   // betäubte oder springende Fahrzeuge berühren den Ball nicht
+          if (p.stunUntil > t || p.airUntil > t || !p.connected) continue;                   // betäubte oder springende Fahrzeuge berühren den Ball nicht
           const c = p.car, ax = p.cx0 ?? c.x, ay = p.cy0 ?? c.y;
           this.touch(b, p, { x: ax + (c.x - ax) * fr, y: ay + (c.y - ay) * fr }, t);
         }
@@ -144,26 +145,24 @@ export class Soccer {
       const r = this.rockets[i];
       let tgt = null, bd = R_RANGE;
       for (const q of ps) {
-        if (q.team === r.team || q.airUntil > t) continue;
+        if (q.team === r.team || q.airUntil > t || !q.connected) continue;
         const dx = q.car.x - r.x, dy = q.car.y - r.y, d = Math.hypot(dx, dy); if (d >= bd) continue;
         if (Math.abs(wrap(Math.atan2(dy, dx) - r.h)) < R_CONE) { bd = d; tgt = q; }
       }
       if (tgt) r.h += clamp(wrap(Math.atan2(tgt.car.y - r.y, tgt.car.x - r.x) - r.h), -R_TURN * dt, R_TURN * dt);
       r.x += Math.cos(r.h) * R_SPEED * dt; r.y += Math.sin(r.h) * R_SPEED * dt;
       if (t - r.born > R_LIFE || Math.abs(r.x) > F.L / 2 + 8 || Math.abs(r.y) > F.W / 2 + 2) { this.rockets.splice(i, 1); continue; }
-      const hit = ps.find(q => q.team !== r.team && q.airUntil <= t && Math.hypot(q.car.x - r.x, q.car.y - r.y) < R_HIT);
+      const hit = ps.find(q => q.team !== r.team && q.connected && !(q.airUntil > t) && Math.hypot(q.car.x - r.x, q.car.y - r.y) < R_HIT);
       if (!hit) continue;
       this.rockets.splice(i, 1);
       if (hit.shieldUntil > t) continue;
       hit.stunUntil = t + 1; hit.stunKind = 'rocket'; hit.conn?.send({ t: 'fx', k: 'stun', d: 1, by: R.players.get(r.owner)?.name || '?', kind: 'rocket' });
     }
   }
-  lockBounce(b, p) {         // in den ersten Sekunden nach dem Anstoß zählt kein Tor
-    const R = this.room, t = R.race.time, s = Math.sign(b.x);
-    b.x = s * (F.L / 2 - BALL_R - 1); b.vx = -s * 8; b.vy = 0;
+  gesperrt(b) {              // in den ersten Sekunden nach dem Anstoß prallt der Ball vor dem Tor ab: der Person sagen, warum
+    const R = this.room, t = R.race.time, p = R.players.get(b.lastId);
     if (p && t - this.lockMsgAt > 2) { this.lockMsgAt = t; p.conn?.send({ t: 'ev', k: 'msg', big: true, text: `🔒 Noch ${Math.ceil(this.lockLeft())} s – direkt nach dem Anstoß zählt kein Tor!` }); }
   }
-  event(p, text) { for (const q of this.room.players.values()) q.conn?.send({ t: 'ev', k: 'msg', text, big: false }); }
   goal(team, b) {
     const R = this.room, p = R.players.get(b.lastId);
     this.score[team]++;
@@ -171,7 +170,7 @@ export class Soccer {
     if (p && !own) this.scorers.set(p.id, (this.scorers.get(p.id) || 0) + 1);
     this.lastGoal = { team, name: p?.name || '' };
     R.broadcast({ t: 'ev', k: 'goal', team, name: p?.name || '', own, score: this.score });
-    R.log(`Tor für ${TEAM_NAME[team]} (${p?.name || '?'}) – ${this.score.r}:${this.score.b}`);
+    R.log(`Tor für ${TEAM_NAME[team]} – ${this.score.r}:${this.score.b}`);
     const s = R.settings;
     if (this.golden || (s.endType === 'tore' && this.score[team] >= s.endValue)) return R.finishRace(false);
     this.balls = []; this.pause = 2.5;      // kurze Jubelpause, dann Anstoß mit wieder genau einem Ball

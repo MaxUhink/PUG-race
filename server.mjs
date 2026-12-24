@@ -12,12 +12,14 @@ import { buildWorld } from './public/src/shared/world.mjs';
 import { Room } from './server/room.mjs';
 import QRCode from 'qrcode';
 import { COURSES } from './public/src/shared/config.mjs';
+import { inhaltsKennung, PACKBAR } from './server/packung.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const PORT = parseInt(process.env.PORT, 10) || 8080;
-const MIME = { '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
+const PACK = path.join(path.dirname(fileURLToPath(import.meta.url)), '.gepackt');      // vorab stark komprimierte Dateien (scripts/packen.mjs, läuft nach npm install)
+const MIME = { '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
 const FASSUNG = { commit: (process.env.RENDER_GIT_COMMIT || '').replace(/[^0-9a-f]/gi, '').slice(0, 7) || 'lokal', seit: new Date().toISOString() };      // Render setzt RENDER_GIT_COMMIT: zeigt, welche Fassung wirklich läuft
-const hostPassword = process.env.HOST_PASSWORD || Math.random().toString(36).slice(2, 8);
+const hostPassword = process.env.HOST_PASSWORD || Array.from({ length: 8 }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[crypto.randomInt(31)]).join('');
 
 const map = JSON.parse(fs.readFileSync(path.join(ROOT, 'map_data.json'), 'utf8'));
 try { map.places = JSON.parse(fs.readFileSync(path.join(ROOT, 'places.json'), 'utf8')); } catch { map.places = []; }
@@ -27,6 +29,8 @@ const room = new Room(() => buildWorld(map), { hostPassword, log: m => console.l
 for (const { id } of COURSES) { try { room.courseFor(id); } catch (e) { console.error('Strecke', id, 'nicht baubar:', e.message); } }
 
 const server = http.createServer((req, res) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy', 'same-origin');
+  if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { Allow: 'GET, HEAD' }); return res.end(); }
   let p; try { p = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400); return res.end(); }
   if (p === '/healthz') { res.writeHead(200); return res.end('ok'); }
   if (p === '/version.json') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }); return res.end(JSON.stringify(FASSUNG)); }
@@ -52,26 +56,34 @@ const server = http.createServer((req, res) => {
   }
   if (p.endsWith('/')) p += 'index.html';
   const file = path.normalize(path.join(ROOT, p));
-  if (!file.startsWith(ROOT + path.sep)) { res.writeHead(403); return res.end(); }
-  fs.stat(file, (err, st) => {
-    if (err || !st.isFile()) { res.writeHead(404); return res.end('Nicht gefunden'); }
-    const type = MIME[path.extname(file)] || 'application/octet-stream', stand = `${st.size}-${Math.round(st.mtimeMs)}`; let etag = etags.get(file)?.stand === stand ? etags.get(file).etag : null;
-    if (!etag) { try { etag = `"${crypto.createHash('sha1').update(fs.readFileSync(file)).digest('base64url').slice(0, 20)}"`; } catch { res.writeHead(404); return res.end('Nicht gefunden'); } etags.set(file, { stand, etag }); }   // nach Inhalt: ein neues Deployment lädt nur wirklich geänderte Dateien neu
-    if (req.headers['if-none-match'] === etag) { res.writeHead(304, { ETag: etag }); return res.end(); }   // unverändert: nichts erneut senden (30 Geräte im Schul-WLAN)
-    let gz = /gzip/.test(req.headers['accept-encoding'] || '') && /json|javascript|html|css|svg|gltf/.test(type);
-    const send = data => { res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache', ETag: etag, ...(gz ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}) }); res.end(data); };
-    const hit = gz && gzCache.get(file);
-    if (hit && hit.etag === etag) return send(hit.data);
-    fs.readFile(file, (e2, data) => {
-      if (e2) { res.writeHead(404); return res.end('Nicht gefunden'); }
-      if (!gz) return send(data);
-      zlib.gzip(data, { level: 7 }, (e3, z) => { if (e3) { gz = false; return send(data); } gzCache.set(file, { etag, data: z }); send(z); });
-    });
-  });
+  if (!file.startsWith(ROOT + path.sep) || p.includes('\0')) { res.writeHead(403); return res.end(); }
+  ausliefern(file, req, res).catch(() => { if (!res.headersSent) res.writeHead(404); res.end('Nicht gefunden'); });
 });
 
-const etags = new Map();
-const gzCache = new Map();   // komprimierte Dateien (Karte, Gebäude, Three.js) nur einmal packen
+// ---- Dateien ausliefern: nur bei Änderung, so klein wie möglich, und jede Datei höchstens einmal packen (auch wenn 30 Geräte gleichzeitig kommen) ----
+const stand = new Map();     // Datei -> { sig, etag }
+const gepackt = new Map();   // etag + Verfahren -> Promise mit den fertigen Daten
+async function etagVon(file) {
+  const st = await fs.promises.stat(file); if (!st.isFile()) throw new Error('keine Datei');
+  const sig = `${st.size}-${Math.round(st.mtimeMs)}`, alt = stand.get(file); if (alt?.sig === sig) return alt.etag;
+  const etag = inhaltsKennung(await fs.promises.readFile(file)); stand.set(file, { sig, etag }); return etag;      // nach Inhalt: ein neues Deployment lädt nur wirklich geänderte Dateien neu
+}
+function packen(file, etag, art) {
+  const k = art + etag;
+  if (!gepackt.has(k)) gepackt.set(k, (art === 'br' ? fs.promises.readFile(path.join(PACK, etag + '.br')) : fs.promises.readFile(file).then(d => new Promise((ok, no) => zlib.gzip(d, { level: 7 }, (e, z) => (e ? no(e) : ok(z)))))).catch(() => null));
+  return gepackt.get(k);
+}
+async function ausliefern(file, req, res) {
+  const etag = await etagVon(file), type = MIME[path.extname(file)] || 'application/octet-stream', kopf = { ETag: `"${etag}"`, 'Cache-Control': 'no-cache' };
+  const text = PACKBAR.test(type), kann = String(req.headers['accept-encoding'] || ''); if (text) kopf.Vary = 'Accept-Encoding';
+  if (req.headers['if-none-match'] === kopf.ETag) { res.writeHead(304, kopf); return res.end(); }      // unverändert: nichts erneut senden (30 Geräte im Schul-WLAN)
+  let art = null, data = null;
+  if (text && /\bbr\b/.test(kann)) { data = await packen(file, etag, 'br'); if (data) art = 'br'; }
+  if (text && !data && /\bgzip\b/.test(kann)) { data = await packen(file, etag, 'gzip'); if (data) art = 'gzip'; }
+  data ||= await fs.promises.readFile(file);
+  res.writeHead(200, { ...kopf, 'Content-Type': type, 'Content-Length': data.length, ...(art ? { 'Content-Encoding': art } : {}) }); res.end(data);
+}
+
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 2048 });
 wss.on('connection', ws => {
   const conn = { send: o => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); }, sendRaw: s => { if (ws.readyState === 1 && ws.bufferedAmount < 256e3) ws.send(s); }, close: () => ws.close(), player: null };
@@ -86,6 +98,9 @@ wss.on('connection', ws => {
 setInterval(() => { for (const ws of wss.clients) { if (!ws.isAlive) { ws.terminate(); continue; } ws.isAlive = false; ws.ping(); } }, 10000);
 let last = Date.now();
 setInterval(() => { const n = Date.now(), dt = Math.min((n - last) / 1000, 0.5); last = n; try { room.tick(dt); } catch (e) { console.error('Tick-Fehler', e); } }, 66);
+
+// Render beendet den alten Server beim Deploy mit SIGTERM: Verbindungen sauber schließen, die Geräte verbinden sich von selbst mit dem neuen
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { for (const ws of wss.clients) ws.close(1012, 'Neustart'); server.close(); setTimeout(() => process.exit(0), 300); });
 
 server.listen(PORT, () => {
   console.log(`Spiel läuft:   http://localhost:${PORT}`);

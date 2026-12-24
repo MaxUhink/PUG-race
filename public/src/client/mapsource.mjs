@@ -4,11 +4,10 @@ import { OVERPASS_URL, buildQuery, convert, fetchOverpass } from '../shared/osm.
 
 const KEY = 'ustinov-map-v1';
 export async function loadMap(setStatus) {
-  const r = await loadMapRaw(setStatus);
-  try { const pr = await fetch('places.json', { cache: 'no-cache' }); if (pr.ok) r.map.places = await pr.json(); } catch (e) { console.warn('places.json nicht lesbar', e); }
-  try { const fr = await fetch('facades.json', { cache: 'no-cache' }); if (fr.ok) r.map.facades = await fr.json(); } catch {}
-  try { const br = await fetch('buildings3d.json', { cache: 'no-cache' }); if (br.ok) r.map.b3d = await br.json(); } catch (e) { console.warn('buildings3d.json nicht lesbar (3D-Häuser werden geschätzt)', e); }
-  try { const or = await fetch('objekte.json', { cache: 'no-cache' }); if (or.ok) r.map.objekte = await or.json(); } catch {}      // eigene Blender-Objekte (ohne Server: keine)
+  const hol = async (datei, warum) => { for (let i = 0; i < 2; i++) { try { const a = await fetch(datei, { cache: 'no-cache' }); return a.ok ? await a.json() : undefined; } catch (e) { if (i) console.warn(datei + ' nicht lesbar' + warum, e); } } };
+  // alles gleichzeitig holen (nacheinander kostet im Schul-WLAN je Datei eine Wartezeit)
+  const [r, places, facades, b3d, objekte] = await Promise.all([loadMapRaw(setStatus), hol('places.json', ''), hol('facades.json', ''), hol('buildings3d.json', ' (Häuser werden geschätzt)'), hol('objekte.json', '')]);
+  if (places) r.map.places = places; if (facades) r.map.facades = facades; if (b3d) r.map.b3d = b3d; if (objekte) r.map.objekte = objekte;      // objekte: eigene Blender-Objekte
   return r;
 }
 async function loadMapRaw(setStatus) {

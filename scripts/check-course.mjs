@@ -1,14 +1,21 @@
 // Prüft public/map_data.json: Kurs bauen, Kennzahlen ausgeben und einen Bot headless Runden fahren lassen.
-//   node scripts/check-course.mjs [laps]      (Strecke wählen: COURSE_ID=kurz|mittel|lang)
+//   npm run check                              alle Strecken, je zwei Runden
+//   COURSE_ID=kurz node scripts/check-course.mjs [runden]      nur eine Strecke, ausführlich
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { buildWorld } from '../public/src/shared/world.mjs';
 import { buildCourse, chicaneLane } from '../public/src/shared/course.mjs';
-import { courseConfig } from '../public/src/shared/config.mjs';
+import { courseConfig, COURSES } from '../public/src/shared/config.mjs';
 import { Race } from '../public/src/shared/sim.mjs';
 import { polyDistance } from '../public/src/shared/geometry.mjs';
 
+if (!process.env.COURSE_ID && !process.env.STREETS) {               // alle nacheinander, je eine Zeile
+  let schlecht = 0;
+  for (const c of COURSES) { const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), ...process.argv.slice(2)], { env: { ...process.env, COURSE_ID: c.id }, encoding: 'utf8' }); if (r.status) schlecht++; console.log((r.status ? 'FEHL ' : 'OK   ') + c.id.padEnd(7), (r.status ? r.stdout + r.stderr : r.stdout.trim().split('\n').at(-1))); }
+  process.exit(schlecht ? 1 : 0);
+}
 const file = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'map_data.json');
 const map = JSON.parse(fs.readFileSync(file, 'utf8'));
 try { map.places = JSON.parse(fs.readFileSync(path.join(path.dirname(file), 'places.json'), 'utf8')); } catch {}

@@ -73,6 +73,9 @@ function textSprite(text, { size = 48, color = '#fff', bg = 'rgba(0,0,0,.55)', h
   return sp;
 }
 
+// Symbole, die oft vorkommen (💫 je Fahrzeug, ⚠️, ▼): alle teilen sich ein Bild
+const ZEICHEN = new Map();
+function zeichen(text, opt) { const k = text + JSON.stringify(opt); if (!ZEICHEN.has(k)) ZEICHEN.set(k, textSprite(text, opt)); const v = ZEICHEN.get(k), s = new THREE.Sprite(v.material); s.scale.copy(v.scale); s.renderOrder = v.renderOrder; s.userData.w = v.userData.w; return s; }
 // Kamera-Stufen (Faktoren für Abstand, Höhe, Blick nach vorn): −2 Vogelperspektive … +1 nah; +2 = Ich-Perspektive (eigener Zweig)
 const ZOOM3D = { '-2': { d: 2.5, h: 6.5, l: 2.6 }, '-1': { d: 1.6, h: 2.6, l: 1.6 }, 0: { d: 1, h: 1, l: 1 }, 1: { d: 0.66, h: 0.78, l: 0.8 } };
 // ---- Stadion / Übungsplatz (statisch, je Art einmal) ----
@@ -111,7 +114,7 @@ function buildArenaStatic(world) {
   }
   const ftex = new THREE.CanvasTexture(cv); ftex.colorSpace = THREE.SRGBColorSpace; ftex.anisotropy = 8;
   const field = new THREE.Mesh(new THREE.PlaneGeometry(fw, fh), painted(ftex, fw, fh, A.kind === 'soccer' ? 'gras' : 'asphalt', A.kind === 'soccer' ? 0.22 : 0.10, A.kind === 'soccer' ? '#c2cbaf' : '#ffffff')); field.rotation.x = -Math.PI / 2; field.position.y = 0.02; field.receiveShadow = true; grp.add(field);
-  const img = new Image(); img.src = 'assets/pug-ring.png';
+  const img = new Image(); img.src = 'assets/pug-ring.webp';
   const lm = new THREE.MeshBasicMaterial({ transparent: true, opacity: A.kind === 'soccer' ? 0.55 : 0.35, depthWrite: false }); const ls = A.kind === 'soccer' ? 16 * A.W / 68 : 20;
   const logo = new THREE.Mesh(new THREE.PlaneGeometry(ls, ls), lm); logo.rotation.x = -Math.PI / 2; logo.position.y = 0.05; logo.visible = false; grp.add(logo);
   img.onload = () => { const t = new THREE.Texture(img); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; lm.map = t; lm.needsUpdate = true; logo.visible = true; };
@@ -216,8 +219,9 @@ export function createRenderer3D(canvas, world, course) {
     for (const m of [body, head, arms]) { m.frustumCulled = false; m.castShadow = !world.arena; scene.add(m); }
     return { body, head, arms, m4: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(), p: new THREE.Vector3(), sc: new THREE.Vector3(1, 1, 1) };
   })() : null;
+  let fanTakt = 0;
   function updateFans(t, cheer) {
-    if (!fanObj) return;
+    if (!fanObj || (fans.length > 100 && (fanTakt ^= 1))) return;                       // volle Tribüne (rund 700 Fans): nur jedes zweite Bild bewegen
     const { body, head, arms, m4, q, e, p, sc } = fanObj;
     if (!world.arena && camera.position.distanceTo(p.set(fans[0].x, 0, fans[0].y)) > 260) return;      // weit weg: nicht animieren
     fans.forEach((f, i) => {
@@ -354,7 +358,7 @@ export function createRenderer3D(canvas, world, course) {
     const pcv = document.createElement('canvas'); pcv.width = pcv.height = 256; const pctx = pcv.getContext('2d');
     const pugDisc = im => { pctx.fillStyle = '#d32f2f'; pctx.beginPath(); pctx.arc(128, 128, 128, 0, 7); pctx.fill(); pctx.fillStyle = '#fff'; pctx.beginPath(); pctx.arc(128, 128, 114, 0, 7); pctx.fill(); if (im) { pctx.save(); pctx.translate(128, 128); pctx.rotate(-Math.PI / 2); pctx.drawImage(im, -100, -100, 200, 200); pctx.restore(); } };   // gedreht, damit „PUG“ auf der Zylinder-Deckfläche waagerecht steht
     pugDisc(null); const pugTex = new THREE.CanvasTexture(pcv); pugTex.colorSpace = THREE.SRGBColorSpace;
-    { const im = new Image(); im.onload = () => { pugDisc(im); pugTex.needsUpdate = true; }; im.src = 'assets/pug-ring.png'; }   // weiße Scheibe mit rotem Rand und PUG-Logo
+    { const im = new Image(); im.onload = () => { pugDisc(im); pugTex.needsUpdate = true; }; im.src = 'assets/pug-ring.webp'; }   // weiße Scheibe mit rotem Rand und PUG-Logo
     const discGeo = new THREE.CylinderGeometry(1, 1, 0.12, 32), postGeo = new THREE.CylinderGeometry(0.07, 0.07, 1, 6), baseGeo = new THREE.CylinderGeometry(1, 1.1, 0.25, 16);
     for (const pg of course.pugs || []) {
       const mats = { face: new THREE.MeshBasicMaterial({ map: pugTex, transparent: true }), rim: new THREE.MeshLambertMaterial({ color: '#d32f2f', transparent: true }), base: new THREE.MeshLambertMaterial({ color: '#f5f5f5', transparent: true }) };
@@ -413,7 +417,7 @@ export function createRenderer3D(canvas, world, course) {
     const draw = img => { g.clearRect(0, 0, 1024, 256); g.fillStyle = 'rgba(38,42,46,.94)'; g.beginPath(); g.roundRect(4, 4, 1016, 248, 26); g.fill(); g.fillStyle = 'rgba(255,255,255,.95)'; g.beginPath(); g.roundRect(26, 24, 208, 208, 22); g.fill();
       let x0 = 262; if (img) { const k = Math.min(184 / img.naturalWidth, 184 / img.naturalHeight), w = img.naturalWidth * k, h = img.naturalHeight * k; g.drawImage(img, 130 - w / 2, 128 - h / 2, w, h); }
       g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = 'bold 84px system-ui, Arial'; g.fillText('PETER-USTINOV-', x0, 90); g.font = '84px system-ui, Arial'; g.fillText('GESAMTSCHULE', x0, 175); tex.needsUpdate = true; };
-    draw(null); const im = new Image(); im.onload = () => draw(im); im.src = 'assets/pug-logo.png';
+    draw(null); const im = new Image(); im.onload = () => draw(im); im.src = 'assets/pug-logo.webp';
     schoolSign = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true })); schoolSign.scale.set(44, 11, 1); schoolSign.position.set(world.mainSchoolCenter[0], 26, world.mainSchoolCenter[1]); schoolSign.renderOrder = 6; scene.add(schoolSign);
   }
   for (const m of course.places?.marks || []) {
@@ -430,7 +434,7 @@ export function createRenderer3D(canvas, world, course) {
   const SC = ['#8d99ae', '#7d6e63'].map(c => new THREE.MeshLambertMaterial({ color: c })), cane = new THREE.MeshLambertMaterial({ color: '#5d4037' });
   const caneGeo = new THREE.CylinderGeometry(0.035, 0.035, 1.0, 5), seniorPool = [];
   const seniorFig = i => { const g = new THREE.Group(), b = new THREE.Mesh(SENIOR.body, SC[i % 2]), h = new THREE.Mesh(SENIOR.rest, skin), c = new THREE.Mesh(caneGeo, cane); b.position.y = 0.45; h.position.y = 1.12; c.position.set(0.3, 0.42, 0.36); c.rotation.z = 0.15; b.castShadow = h.castShadow = true; g.add(b, h, c); addRing(g); g.scale.multiplyScalar(1.15); scene.add(g); return g; };
-  const warn = []; const warnSprite = () => { const s = textSprite('⚠️', { size: 64, bg: null, h: 1.5 }); scene.add(s); return s; };
+  const warn = []; const warnSprite = () => { const s = zeichen('⚠️', { size: 64, bg: null, h: 1.5 }); scene.add(s); return s; };
 
   // Item-Boxen, Raketen, Fahrzeuge
   // Item-Boxen: Farbe je Item-Art (Würfel, Lichtsäule, Schild), großes Symbol-Schild immer zur Kamera gedreht
@@ -486,10 +490,11 @@ export function createRenderer3D(canvas, world, course) {
   }
 
   loadModels();
+  const weg = o => { scene.remove(o.grp); o.label?.material.map.dispose(); o.label?.material.dispose(); o.star.material.dispose(); };      // Namensschild und Hülle aus dem Grafikspeicher nehmen
   function carObj(c, mineCar) {
-    const key = (c.kind || 'auto') + '|' + (c.color || '') + (hasOwnModel(c.kind || 'auto') ? '|glb' : '');   // Modell fertig geladen: Fahrzeug neu bauen
+    const key = (c.kind || 'auto') + '|' + (c.color || '') + '|' + (mineCar ? '' : c.name || '') + (hasOwnModel(c.kind || 'auto') ? '|glb' : '');   // Modell fertig geladen: Fahrzeug neu bauen
     let o = cars.get(c.id);
-    if (o && o.key !== key) { scene.remove(o.grp); o = null; }
+    if (o && o.key !== key) { weg(o); o = null; }
     if (!o) {
       const grp = new THREE.Group(), body = makeVehicle(c.kind || 'auto', c.color || '#1e88e5'); grp.add(body);
       const shield = new THREE.Mesh(shieldGeo, shieldMat); shield.visible = false; shield.position.y = 1; grp.add(shield);
@@ -501,7 +506,7 @@ export function createRenderer3D(canvas, world, course) {
         out.traverse(m => (m.renderOrder = 1)); body.traverse(m => (m.renderOrder = 2));       // erst die Kontur, dann das Auto darüber: nur der Umriss leuchtet, keine Linien im Auto
       }
       const flame = machFlamme(); flame.position.set(-2.45, 0.55, 0); flame.visible = false; grp.add(flame);
-      const stars = textSprite('💫', { size: 64, bg: null, h: 1.2 }); stars.position.y = 2.6; stars.visible = false; grp.add(stars);
+      const stars = zeichen('💫', { size: 64, bg: null, h: 1.2 }); stars.position.y = 2.6; stars.visible = false; grp.add(stars);
       scene.add(grp); o = { grp, body, shield, star, label, key, name: c.name, flame, stars, out };
       cars.set(c.id, o);
     }
@@ -554,7 +559,7 @@ export function createRenderer3D(canvas, world, course) {
       camera.fov = 50; camera.position.set(cx + Math.cos(a) * off, hgt, cz + Math.sin(a) * off); camera.lookAt(cx, 0, cz);
       cam.a = 0;
     } else if (view) {
-      const hgt = Math.max(60, innerHeight / view.ppm * 0.75);
+      const hgt = Math.max(60, H / view.ppm * 0.75);
       camera.fov = 55; camera.position.set(view.x, hgt, view.y + hgt * 0.55); camera.lookAt(view.x, 0, view.y);
       cam.a = 0;
     } else {
@@ -667,7 +672,7 @@ export function createRenderer3D(canvas, world, course) {
     { const ids = new Set();
       for (const b of session.balls || []) {
         ids.add(b.id); let o = ballMeshes.get(b.id);
-        if (!o) { const m = new THREE.Mesh(ballGeo, ballMat), sh = new THREE.Mesh(ballShadow, shadowMat), mk = textSprite('▼', { size: 64, color: '#ffeb3b', bg: null, h: 1.6 }); sh.rotation.x = -Math.PI / 2; m.castShadow = true; scene.add(m, sh, mk); o = { m, sh, mk, x: b.x, y: b.y }; ballMeshes.set(b.id, o); }
+        if (!o) { const m = new THREE.Mesh(ballGeo, ballMat), sh = new THREE.Mesh(ballShadow, shadowMat), mk = zeichen('▼', { size: 64, color: '#ffeb3b', bg: null, h: 1.6 }); sh.rotation.x = -Math.PI / 2; m.castShadow = true; scene.add(m, sh, mk); o = { m, sh, mk, x: b.x, y: b.y }; ballMeshes.set(b.id, o); }
         const q = session.ballPos(b), dx = q.x - o.x, dz = q.y - o.y, d = Math.hypot(dx, dz);
         if (d > 0.001 && d < 8) { const ax = new THREE.Vector3(dz, 0, -dx).normalize(); o.m.rotateOnWorldAxis(ax, d / 1.3); }
         o.x = q.x; o.y = q.y; const bs = view ? 1.8 : 1; o.m.scale.setScalar(bs); o.sh.scale.setScalar(bs); o.m.position.set(q.x, 1.3 * bs, q.y); o.sh.position.set(q.x + 0.3, 0.05, q.y + 0.3);
@@ -675,9 +680,9 @@ export function createRenderer3D(canvas, world, course) {
       }
       for (const [id, o] of ballMeshes) if (!ids.has(id)) { scene.remove(o.m, o.sh, o.mk); ballMeshes.delete(id); } }
     // Fahrzeuge
-    const seen = new Set(), dists = []; if (!view) for (const c of race.cars.values()) if (c !== me && !(c.flags & 128)) dists.push(Math.hypot(c.x - camera.position.x, c.y - camera.position.z)); dists.sort((a, b) => a - b); const lodAt = Math.min(L.lod, L.viele ? dists[L.viele] ?? 1e9 : 0);
+    const seen = new Set(), dists = []; if (!view) for (const c of race.cars.values()) if (c !== me && !(c.flags & (128 | 256))) dists.push(Math.hypot(c.x - camera.position.x, c.y - camera.position.z)); dists.sort((a, b) => a - b); const lodAt = Math.min(L.lod, L.viele ? dists[L.viele] ?? 1e9 : 0);
     for (const c of race.cars.values()) {
-      if ((c.flags & 128) || c.benched) continue;            // Staffel: wartende Teammitglieder sind nicht auf der Strecke
+      if ((c.flags & (128 | 256)) || c.benched) continue;            // Staffel: wartende Teammitglieder sind nicht auf der Strecke; 256 = Verbindung verloren
       const isMe = c === me; seen.add(c.id);
       const o = carObj(c, c === session.me);
       const hop = hopOf(c);                                   // Treffer: Auto hüpft (Rakete: hoch, Salto, Rauch), Banane: kleiner Hopser, Sprung: hoch ohne Drehung
@@ -703,7 +708,7 @@ export function createRenderer3D(canvas, world, course) {
       animateVehicle(o.body, c.kind, t, (c.vx || 0) * Math.cos(c.heading) + (c.vy || 0) * Math.sin(c.heading));   // vorwärts +, rückwärts −
     }
     skids.flush();
-    for (const [id, o] of cars) if (!seen.has(id)) { scene.remove(o.grp); cars.delete(id); }
+    for (const [id, o] of cars) if (!seen.has(id)) { weg(o); cars.delete(id); }
     mine.visible = !view && !cockpit && !!me && me === session.me && (race?.phase === 'countdown' || (race?.time || 0) < 6);   // Ring und „DU“ nur am Start: danach stört nichts den Blick
     if (mine.visible) { mine.position.set(me.x, 0, me.y); const s = 1 + 0.08 * Math.sin(t * 5); mine.children[0].scale.set(s, s, 1); mine.children[1].position.y = 2.5 + Math.sin(t * 4) * 0.1; mine.children[1].visible = race?.phase === 'countdown'; }   // „DU“ nur im Countdown: verdeckt sonst Hindernisse direkt voraus
     for (const s of markSprites) { const d = camera.position.distanceTo(s.position); s.visible = d > 14 && d < 90; }
@@ -788,7 +793,7 @@ export function createRenderer3D(canvas, world, course) {
       if (auto) { Q.getestet = true; try { localStorage.setItem('ur-q4', Q.lvl); } catch {} }
       return { lvl: Q.lvl, ms: Math.round(ms * 10) / 10 };
     } catch (e) { console.warn('Grafiktest', e); if (auto) Q.lvl = vorher; return null; }
-    finally { Q.probe = false; Q.t = 0; Q.bad = 0; Q.ema = 16; Q.ruhe = performance.now() + 3000; for (const [id, o] of cars) { scene.remove(o.grp); cars.delete(id); } reset(); cam.init = false; }
+    finally { Q.probe = false; Q.t = 0; Q.bad = 0; Q.ema = 16; Q.ruhe = performance.now() + 3000; for (const [id, o] of cars) { weg(o); cars.delete(id); } reset(); cam.init = false; }
   }
   const API = { strasse: '', render, reset, info, probe, is3d: true, toggleDebug: () => false, cam, screenToWorld, worldToScreen, angle: () => cam.a || 0 };
   return API;

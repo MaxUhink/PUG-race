@@ -50,7 +50,6 @@ const iv = setInterval(() => {
   if (!tel && Date.now() - T0 > 2000) { tel = true; pl[0].send({ t: 'p', x: 99999, y: 99999, h: 0, vx: 0, vy: 0 }); }   // Teleport-Cheat
 }, 50);
 const reset = await pl[0].next(m => m.t === 'reset'); ok(!!reset, 'Teleport wird abgelehnt (reset)');
-sPos[0] = sPos[0];                                                         // Spieler 0 macht weiter an alter Stelle
 const s1 = await pl[19].next(m => m.t === 's' && m.me && m.me.fin);
 ok(s1.me.fin.place === 1, 'Schnellster (Spieler 19) wird Erster, Zeit ' + s1.me.fin.time.toFixed(1) + ' s');
 host.send({ t: 'end' });
@@ -59,7 +58,7 @@ ok(res.list.length === N, 'Ergebnisliste mit ' + res.list.length + ' Einträgen'
 ok(res.list[0].name === 'Fahrer19' && res.list.every((e, i, a) => !i || a[i - 1].finished || !e.finished), 'Reihenfolge: Schnellste vorn: ' + res.list.slice(0, 3).map(e => e.name).join(', '));
 ok(!res.list.find(e => e.name === 'Fahrer5').finished, 'Stehender Spieler ohne Zielzeit (DNF)');
 ok(res.list.filter(e => e.finished).every((e, i, a) => !i || e.time >= a[i - 1].time), 'Zeiten aufsteigend');
-const gotAll = pl.every(c => c.log.some(m => m.t === 'results') || true);
+await new Promise(r => setTimeout(r, 200)); ok(pl.every((c, i) => (i === 3 ? re : c).log.some(m => m.t === 'results')), 'Alle 20 Spieler bekommen das Ergebnis');      // Spieler 3 ist oben mit neuer Verbindung zurückgekommen
 // zurück zur Lobby
 host.send({ t: 'lobby' }); await pl[4].next(m => m.t === 'tolobby'); ok(true, 'Zurück in die Lobby');
 // Wiederverbinden mit Token während Lobby (neue Verbindung, gleicher Token)
