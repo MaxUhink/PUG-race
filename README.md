@@ -37,7 +37,7 @@ Render: eigener Dienst `pug-race` (https://pug-race.onrender.com, Blueprint `ren
 
 ## Modi (Rennleitung → Modus)
 - **🏁 Rennen** – wie oben beschrieben.
-- **⚽ Fußball im Ustinov-Stadion** (110 × 68 m, PUG-Logo im Mittelkreis): Team Rot (links) gegen Team Blau (rechts), Fahrzeuge in Teamfarbe.
+- **⚽ Fußball im Ustinov-Stadion** (220 × 136 m, PUG-Logo im Mittelkreis): Team Rot (links) gegen Team Blau (rechts), Fahrzeuge in Teamfarbe.
   - Teams: zufällig · Kinder wählen selbst (danach fest; ein Team höchstens 1 Spieler mehr) · Lehrkraft teilt ein. Die Lehrkraft kann jederzeit umsetzen (🔴/🔵) oder neu mischen. Kinder können einem Spieler aus dem anderen Team einen Tausch anbieten – getauscht wird nur, wenn er zustimmt.
   - Spielende: nach Spielzeit (Minuten) oder bei Torzahl. Unentschieden nach Ablauf → Golden Goal.
   - Ball: wird nicht mehr mitgeführt, sondern durch Berühren weggekickt (Tempo und Winkel der Berührung bestimmen Weite und Richtung). Pässe von Mitspielern werden „angenommen“ (Ball bleibt beim Auto, zum Weiterdribbeln). Aufgeladener Schuss (PC: Leertaste, Maus: Mausrad, Touch: ⚽-Knopf; voll nach 1,2 s) nur mit Ball in Reichweite, mit leichter Zielhilfe zum Tor bzw. zu einem Mitspieler.
@@ -59,7 +59,7 @@ Checkpoints müssen in Reihenfolge durchfahren werden; bis zu zwei verpasste Che
 - **Strecke:** durchgezogene gelbe Linie mit kleinen Richtungswinkeln, ein kleiner Pfeil nach jeder Kreuzung; die Minikarte dreht sich mit und zeigt Richtungspfeile.
 
 ## Items und Ausgleich
-- Blasen am Fahrbahnrand (eingesammelte erscheinen nach 5 s wieder): ⚡ Boost (3 s) · 🐏 Rammbock (3 s andere wegschieben, selbst nicht schiebbar) · 🚀 Rakete (zielsuchend auf den nächsten Fahrer vor dir, 1 s betäubt; niemand vor dir = Item bleibt) · 🌑 Sonnenfinsternis (nur eine Box auf der Strecke, immer am selben Ort, 10 s Wartezeit; Bildschirm aller anderen 0,5 s schwarz). Es gilt nur das zuletzt eingesammelte Item.
+- Blasen am Fahrbahnrand (eingesammelte erscheinen nach 5 s wieder): ⚡ Boost (3 s) · 🐏 Rammbock (3 s andere wegschieben, selbst nicht schiebbar) · 🚀 Rakete (zielsuchend auf den nächsten Fahrer vor dir, 1 s betäubt; niemand vor dir = Item bleibt) · 🌑 Sonnenfinsternis (nur eine Box auf der Strecke, immer am selben Ort, 10 s Wartezeit; Bildschirm aller anderen 1,5 s schwarz). Es gilt nur das zuletzt eingesammelte Item.
 - Ausgleich ab 15 s Rennzeit: die letzten ~20 % +30 % Tempo, die ersten drei (bei wenigen Spielern weniger) −10 %.
 - Zahlen: `public/src/shared/items.mjs`, Regeln: `server/room.mjs`.
 
