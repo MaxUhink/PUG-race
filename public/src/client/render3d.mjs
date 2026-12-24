@@ -7,6 +7,7 @@ import { kidsAt, KID, PLACE_ICON } from '../shared/places.mjs';
 import { buildStatic, Bucket, ribbon, flatMat } from './welt3d.mjs';
 import { ground, painted, skyDome, applyEnvironment, HORIZON, wind } from './stoffe.mjs';
 import { PHYS } from '../shared/config.mjs';
+import { plantTrees } from './gruen.mjs';
 import { makeVehicle, makeOutline, animateVehicle, leanVehicle, loadModels, hasOwnModel } from './models3d.mjs';
 import { hopOf } from './session.mjs';
 import { soccerStations, STATION_R } from '../shared/arena.mjs';
@@ -151,7 +152,14 @@ function buildArenaStatic(world) {
       const lamp = new THREE.Mesh(new THREE.BoxGeometry(5, 3, 1), new THREE.MeshLambertMaterial({ color: '#eeeeee', emissive: '#777766' })); lamp.position.set(sx * (hl + 14), 28, sz * (hw + 14)); lamp.lookAt(0, 0, 0); grp.add(lamp);
     }
   }
-  const st = { grp, treeGrp: new THREE.Group(), center: [0, 0], size: A.L };
+  // Bäume und Büsche rundherum, damit der Platz nicht im Leeren liegt
+  const treeGrp = new THREE.Group(); grp.add(treeGrp); const list = [], in0 = A.kind === 'soccer' ? 40 : 9, zf = n => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); };
+  for (let i = 0, n = 0; i < 900 && list.length < 230; i++) {
+    const x = (zf(++n) - 0.5) * (A.L + 2 * in0 + 130), y = (zf(++n) - 0.5) * (A.W + 2 * in0 + 130), d = Math.max(Math.abs(x) - hl, Math.abs(y) - hw), s = zf(++n), bush = s < 0.35;
+    if (d < in0 + (bush ? 0 : 3) || list.some(t => Math.hypot(t.x - x, t.y - y) < (bush ? 3.5 : 6))) continue;
+    list.push({ x, y, r: bush ? 1.2 + s * 2 : 2.4 + s * 1.6, bush, s: zf(++n) });
+  }
+  const st = { grp, treeGrp, tiles: plantTrees(list, treeGrp), center: [0, 0], size: A.L };
   ARENA_ST.set(A.kind, st);
   return st;
 }
@@ -454,7 +462,7 @@ export function createRenderer3D(canvas, world, course) {
   const ballMeshes = new Map();
   const shieldMat = new THREE.MeshBasicMaterial({ color: '#ffc107', transparent: true, opacity: 0.25, depthWrite: false });
   const shieldGeo = new THREE.SphereGeometry(2.6, 16, 10);
-  const outlineMat = new THREE.MeshBasicMaterial({ color: '#00e5ff', side: THREE.BackSide });
+  const outlineMat = new THREE.MeshBasicMaterial({ color: '#00e5ff', side: THREE.BackSide, depthWrite: false });
   const flameGeo = new THREE.ConeGeometry(0.45, 1.8, 10); flameGeo.rotateZ(Math.PI / 2);
   const flameMat = new THREE.MeshBasicMaterial({ color: '#ff9800', transparent: true, opacity: 0.85 });
   // Rauch hinter Raketen
@@ -480,6 +488,7 @@ export function createRenderer3D(canvas, world, course) {
       let out = null;
       if (mineCar) {        // eigenes Auto: leuchtende Kontur (vergrößerte Rückseiten in Signalfarbe)
         out = makeOutline(body, outlineMat); grp.add(out);
+        out.traverse(m => (m.renderOrder = 1)); body.traverse(m => (m.renderOrder = 2));       // erst die Kontur, dann das Auto darüber: nur der Umriss leuchtet, keine Linien im Auto
       }
       const flame = new THREE.Mesh(flameGeo, flameMat); flame.position.set(-2.5, 0.6, 0); flame.visible = false; grp.add(flame);
       const stars = textSprite('💫', { size: 64, bg: null, h: 1.2 }); stars.position.y = 2.6; stars.visible = false; grp.add(stars);
@@ -624,7 +633,7 @@ export function createRenderer3D(canvas, world, course) {
         boxMeshes.set(b.id, m); scene.add(m, m.userData.beam, m.userData.sign);
       }
       const ghost = session.taken.has(b.id) && !!session.soon?.has(b.id), vis = !session.taken.has(b.id) || ghost;
-      m.visible = m.userData.sign.visible = vis; m.userData.beam.visible = vis && !ghost;
+      m.visible = m.userData.sign.visible = vis; m.userData.beam.visible = vis && !ghost && (!!view || Math.hypot(b.x - camera.position.x, b.y - camera.position.z) > 24);      // aus der Nähe verdeckt die Säule nur die Sicht
       if (!vis) continue;
       if (m.userData.ghost !== ghost) { const st = boxStyle(b.icon || ITEMS[b.type]?.icon || '?', ITEMS[b.type]?.color || '#ffc400'); m.material = ghost ? st.ghost.cube : st.cube; m.userData.sign.material = ghost ? st.ghost.sign : st.sign; m.userData.ghost = ghost; }
       const bob = Math.sin(t * 3 + b.id) * 0.25;

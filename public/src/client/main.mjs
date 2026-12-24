@@ -253,11 +253,12 @@ function setupGame(course) {
   $('help').classList.remove('hidden');
 }
 function startLoop() {
-  if (state.running) return; state.running = true; startSicht(); state.last = performance.now();
+  if (state.running) return; state.running = true; startSicht(); let bz = 0, bn = 0; state.last = performance.now();
   const messen = createMessung(m => { if (state.net?.open) state.net.send(m); }, () => state.renderer?.is3d ? getQuality() : 4);
   requestAnimationFrame(function frame(now) {
     const dt = Math.min((now - state.last) / 1000, 0.1); state.last = now;
     if (state.session) tickGame(dt);
+    if (!bz || now - bz > 5000) { bz = now; bn = 0; } bn++; if (now - bz >= 2000) { state.fps = Math.round((bn - 1) * 1000 / (now - bz)); bz = now; bn = 1; }
     messen(now, state.session?.race.phase === 'running' && !state.session.me.finished);
     requestAnimationFrame(frame);
   });
@@ -316,7 +317,7 @@ function arenaHud(s, car) {
       (s.ng > 0 ? `<div class="bal down">🔒 Tore zählen erst in ${s.ng} s</div>` : '') + (s.carry ? '<div class="bal up">⚽ Ball vor dir – Schuss!</div>' : ''));
     setText($('center'), race.phase === 'countdown' ? String(Math.ceil(race.countdown)) : (race.time < 0.9 ? 'ANSTOSS!' : ''));
   } else {
-    setHTML($('hud'), `<div>🏟️ Übungsplatz<small>${s.mode === 'sandbox' ? 'Nur du siehst das – üben, bis es losgeht' : 'Freies Fahren, Items ausprobieren'}</small></div>` + speed);
+    setHTML($('hud'), `<div>🏟️ Übungsplatz<small>${s.mode === 'sandbox' ? 'Nur du siehst das – üben, bis es losgeht' : 'Freies Fahren, Items ausprobieren'}</small></div>` + speed + `<div style="font-size:12px;opacity:.85">${state.fps ? `${state.fps} Bilder/s · ${state.renderer?.is3d ? STUFE[getQuality()] : '2D'}` : 'Messung läuft …'}</div>`);
     setText($('center'), race.phase === 'countdown' ? String(Math.ceil(race.countdown)) : '');
   }
 }

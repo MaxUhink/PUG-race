@@ -81,7 +81,7 @@
   body.ingame .item { display: block; } body.solo .item { display: none !important; }
   /* Fußball und Übungsplatz */
   body.soccer .item, body.soccer .tres, body.arena #board, body.soccer #help { display: none !important; }
-  #hud .tl { font-size: 14px; color: #cfe0f5; } body.touch .ab .key { display: none; } .ab .key { color: #8a6d00; }
+  #hud .tl { position: static; width: auto; height: auto; max-width: none; max-height: none; font-size: 14px; color: #cfe0f5; } body.touch .ab .key { display: none; } .ab .key { color: #8a6d00; }
   #abBar, #shootBtn { display: none; } body.soccer.ingame #abBar { display: flex; } body.soccer.ingame #shootBtn { display: flex; }
   #abBar { position: fixed; z-index: 6; left: 50%; transform: translateX(-50%); bottom: 14px; gap: 10px; }
   .ab { position: relative; width: 66px; height: 66px; border-radius: 16px; border: 3px solid #ffd54f; background: rgba(255,255,255,.92); color: #000; font-size: 28px; cursor: pointer; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; touch-action: none; }
@@ -129,7 +129,8 @@
   .tbtn.on { background: linear-gradient(180deg, #ffe07a, #f2b632); color: #111; transform: translateY(3px); box-shadow: 0 2px 0 rgba(8,12,18,.55), inset 0 1px 0 rgba(255,255,255,.5); } .tbtn.tg.on { background: linear-gradient(180deg, #a5ffcb, #35c97c); }
   .item { background: linear-gradient(180deg, #ffffff, #dfe6ee); box-shadow: 0 5px 0 rgba(120,85,0,.55), 0 8px 18px rgba(0,0,0,.35); } .item.off { box-shadow: none; }
   #rotHint { display: none; position: fixed; z-index: 8; left: 50%; top: 28%; transform: translateX(-50%); background: rgba(10,18,28,.8); color: #fff; font: 800 15px system-ui, Arial; padding: 6px 12px; border-radius: 12px; pointer-events: none; white-space: nowrap; }
-  @media (orientation: portrait) { body.touch.ingame:not(.done) #rotHint { display: block; } }
+  @media (orientation: portrait) { body.touch.ingame:not(.done) #rotHint { display: block; animation: hinweg .6s 6s forwards; } }
+  @keyframes hinweg { to { opacity: 0; visibility: hidden; } }
   @media (max-width: 520px) { #podium .board td, #podium .board th { font-size: 13px; padding: 4px 5px; } #podium .board th:last-child, #podium .board td:last-child { display: none; } }
   #street { position: fixed; z-index: 4; left: 50%; top: 52px; transform: translateX(-50%); background: rgba(10,18,28,.62); color: #fff; font: 800 20px system-ui, Arial; padding: 3px 16px; border-radius: 14px; pointer-events: none; white-space: nowrap; max-width: 70vw; overflow: hidden; text-overflow: ellipsis; }
   body.done #street { display: none; }
@@ -171,6 +172,20 @@
   body.touch.swap.c-pad #jumpBtn { right: auto; left: calc(14px + 2 * var(--s) + 16px); }
   body.touch.c-pad.soccer.ingame #abBar { left: auto; right: 14px; bottom: calc(14px + 2 * var(--s) + 16px); flex-direction: row; transform: none; }
   body.touch.swap.c-pad.soccer.ingame #abBar { right: auto; left: 14px; flex-direction: row; }
+  @media (max-height: 345px) and (orientation: landscape) {        /* Handy quer mit Browserleiste: Karte und kleine Knöpfe in die freie Mitte oben */
+    body.touch #mini { width: 64px; height: 64px; } body.touch #miniWrap { right: 240px; top: 6px; }
+    body.touch #zoomIn, body.touch #zoomOut { top: 6px; font-size: 20px; width: 38px; } body.touch #zoomIn { right: 362px; } body.touch #zoomOut { right: 318px; }
+    body.touch #snd { right: 76px; top: 8px !important; }
+    body.touch #hud { top: 4px; left: 8px; font-size: 12px; line-height: 1.25; padding: 4px 10px; } body.touch #hud .score { font-size: 20px; } body.touch #hud .tl { font-size: 12px; }
+    body.touch #street { left: 226px; top: 8px; transform: none; font-size: 14px; max-width: calc(100vw - 226px - 408px); padding: 3px 8px; box-sizing: border-box; }
+    body.touch #dim { top: 6px; }
+  }
+  @media (max-height: 275px) and (orientation: landscape) { .tbtn.tg { height: 78px; } body.touch #snd { padding: 2px 0; } }
+  @media (max-width: 600px) {        /* schmales Handy: Sprung über den Schuss-Knopf, sonst verdeckt er die Lenktaste */
+    body.touch:not(.c-pad):not(.c-finger) #jumpBtn { right: calc(14px + min(22vw,110px) + 14px); bottom: calc(14px + 80px + 10px); } body.touch.swap:not(.c-pad):not(.c-finger) #jumpBtn { right: auto; left: calc(14px + min(22vw,110px) + 14px); }
+body.touch.soccer.ingame:not(.c-pad):not(.c-finger) #abBar { flex-direction: column; right: auto; left: 14px; bottom: calc(14px + min(20vw,100px) + 14px); } body.touch.swap.soccer.ingame:not(.c-pad):not(.c-finger) #abBar { left: auto; right: 14px; }
+    body.touch.c-wheel.soccer.ingame #abBar { bottom: calc(14px + min(38vw,200px) + 10px) !important; }
+  }
   .ab .pips { position: absolute; right: 4px; top: 2px; font-size: 11px; letter-spacing: -1px; color: #1b8a2f; } .ab.cool .pips { color: #999; }
 </style>
 </head>
