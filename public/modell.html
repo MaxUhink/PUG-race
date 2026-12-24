@@ -23,7 +23,7 @@ a { color: #ffd54f; } code { background: rgba(255,255,255,.14); padding: 1px 5px
 </div>
 <canvas id="view" aria-label="3D-Vorschau"></canvas>
 <div class="bar"><div class="swatches" id="cols"></div><label class="chk" style="margin:0"><input type="checkbox" id="drive" checked> Räder drehen</label><label class="chk" style="margin:0"><input type="checkbox" id="line"> Kontur (eigenes Auto)</label></div>
-<p class="muted">Dein Modell steht am gelben Pfeil, daneben das bisherige Fahrzeug. Der Pfeil zeigt nach vorn. Zum Drehen über das Bild wischen.</p>
+<p class="muted">Dein Modell steht am gelben Pfeil, daneben das Fahrzeug, das zurzeit im Spiel ist. Der Pfeil zeigt nach vorn. Zum Drehen über das Bild wischen.</p>
 <ul id="rep" aria-live="polite"></ul>
 <div id="next" hidden>
   <h2>Ins Spiel bringen</h2>
@@ -32,7 +32,7 @@ a { color: #ffd54f; } code { background: rgba(255,255,255,.14); padding: 1px 5px
     <li>Die Datei auf GitHub in den Ordner <a href="https://github.com/MaxUhink/PUG-race/upload/main/public/models" target="_blank" rel="noopener">public/models</a> hochladen (Commit changes).</li>
     <li>Auf Render <b>Manual Deploy → Deploy latest commit</b>.</li>
   </ol>
-  <p class="muted">Zurück zum alten Fahrzeug: die Datei auf GitHub wieder löschen und neu deployen.</p>
+  <p class="muted">Zurück zum alten Fahrzeug: auf GitHub im Verlauf der Datei die frühere Fassung wiederherstellen und neu deployen.</p>
 </div>
 <h2>So baust du ein Modell in Blender</h2>
 <ul class="t">
@@ -40,7 +40,7 @@ a { color: #ffd54f; } code { background: rgba(255,255,255,.14); padding: 1px 5px
   <li><b>Spielerfarbe:</b> Das Material muss <code>Lack</code> heißen. Alle anderen Materialien behalten ihre Farbe.</li>
   <li><b>Räder:</b> Jedes Rad ist ein eigenes Objekt, dessen Name mit <code>Rad</code> beginnt, z. B. <code>Rad_VL</code>. Dann dreht es sich.</li>
   <li><b>Tiere:</b> Beine heißen <code>Bein_1</code> … <code>Bein_4</code>, der Schweif <code>Schweif</code>.</li>
-  <li><b>Sparsam:</b> möglichst unter 3 000 Dreiecke und 500 KB, weil bis zu 30 Fahrzeuge gleichzeitig fahren.</li>
+  <li><b>Sparsam:</b> möglichst unter 8 000 Dreiecke und 500 KB, weil bis zu 30 Fahrzeuge gleichzeitig fahren.</li>
   <li><b>Export:</b> Datei → Exportieren → glTF 2.0, Format „glTF Binary (.glb)“, „Modifikatoren anwenden“ an, „Komprimierung“ aus.</li>
 </ul>
 <p>Zum Umbauen: <a href="models/beispiel.glb" download>Beispielauto (.glb)</a>, in Blender mit Datei → Importieren → glTF öffnen.</p>
@@ -50,11 +50,12 @@ a { color: #ffd54f; } code { background: rgba(255,255,255,.14); padding: 1px 5px
 import * as THREE from 'three';
 import { makeVehicle, makeOutline, animateVehicle, builtInSize, useModel, MODEL_KINDS } from './src/client/models3d.mjs';
 import { parseModel, LIMITS } from './src/client/blender.mjs';
+import { skyDome, applyEnvironment } from './src/client/stoffe.mjs';
 import { KINDS } from './src/client/vehicles.mjs';
 const $ = id => document.getElementById(id), COLS = ['#e53935', '#1e88e5', '#43a047', '#fdd835', '#8e24aa'];
 let color = COLS[0], buf = null, fname = '', model = null, mineG = null, oldG = null, outG = null, yaw = -0.8, drag = null, turn = 0;
 const gl = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true }), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(36, 2, 0.1, 100);
-gl.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); scene.background = new THREE.Color('#9cc3e4');
+gl.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); scene.background = new THREE.Color('#d3dbe3'); scene.add(skyDome()); gl.toneMapping = THREE.NeutralToneMapping; applyEnvironment(gl, scene, 0.7);
 scene.add(new THREE.HemisphereLight('#ffffff', '#887766', 1.5)); const sun = new THREE.DirectionalLight('#fff3dd', 1.8); sun.position.set(4, 10, 6); scene.add(sun);
 const floor = new THREE.Mesh(new THREE.CircleGeometry(9, 48), new THREE.MeshLambertMaterial({ color: '#5f6670' })); floor.rotation.x = -Math.PI / 2; floor.position.y = -0.01; scene.add(floor);
 const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.9, 3), new THREE.MeshBasicMaterial({ color: '#ffd54f' })); arrow.rotation.z = -Math.PI / 2; arrow.scale.z = 0.15; arrow.position.set(3.4, 0.1, 0); scene.add(arrow);
@@ -64,7 +65,7 @@ for (const c of COLS) { const b = document.createElement('button'); b.className 
 
 function build() {
   for (const g of [mineG, oldG, outG]) if (g) scene.remove(g); mineG = outG = null;
-  const k = $('kind').value; useModel(k, null); oldG = makeVehicle(k, color); oldG.position.z = model ? 1.9 : 0; scene.add(oldG);
+  const k = $('kind').value; useModel(k, now.get(k) || null); oldG = makeVehicle(k, color); oldG.position.z = model ? 1.9 : 0; scene.add(oldG);
   if (model) { useModel(k, model); mineG = makeVehicle(k, color); mineG.position.z = -1.9; scene.add(mineG); outG = makeOutline(mineG, outMat); outG.position.copy(mineG.position); scene.add(outG); }
   arrow.position.z = model ? -1.9 : 0;
 }
@@ -88,7 +89,10 @@ function report(err) {
   }
   $('rep').replaceChildren(...L.map(([c, t]) => { const li = document.createElement('li'); if (c) li.className = c; li.textContent = t; return li; }));
 }
+const now = new Map();                                  // Fahrzeug, das zurzeit im Spiel fährt
+async function current(k) { if (now.has(k)) return; now.set(k, null); try { const r = await fetch('models/' + k + '.glb'); if (r.ok) now.set(k, await parseModel(await r.arrayBuffer(), builtInSize(k))); } catch { /* dann eben das eingebaute */ } }
 async function check() {
+  await current($('kind').value);
   let err = ''; model = null;
   if (buf) try { model = await parseModel(buf, builtInSize($('kind').value)); } catch (e) { err = e.message; }
   build(); report(err); window.__check = { info: model?.info, err };

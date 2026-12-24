@@ -5,14 +5,14 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../../vendor/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from '../../vendor/addons/utils/BufferGeometryUtils.js';
 
-export const LIMITS = { bytes: 3e6, tris: 20000, goodTris: 3000, goodBytes: 5e5, goodTex: 1024 };
+export const LIMITS = { bytes: 3e6, tris: 20000, goodTris: 8000, goodBytes: 5e5, goodTex: 1024 };
 const LACK = /^(body|lack|karosserie|farbe|paint)(?![a-z])/i;                       // Material in Spielerfarbe
 const ROLES = [['wheel', /^(rad|reifen|wheel|tire)(?![a-z])/i], ['leg', /^(bein|leg)(?![a-z])/i], ['tail', /^(schweif|schwanz|tail)(?![a-z])/i]];   // Objekte, die sich bewegen
 
-const plain = src => {                       // Blender-Material -> einfaches Glanz-Material (schnell; Metall ohne Umgebungsbild wäre sonst schwarz)
-  const m = new THREE.MeshPhongMaterial({ color: src.color || '#cccccc', map: src.map || null, side: src.side, transparent: src.transparent, opacity: src.opacity, alphaTest: src.alphaTest || 0, vertexColors: !!src.vertexColors });
+const plain = src => {                       // Material mit Spiegelung des Himmels (Umgebungslicht kommt aus stoffe.mjs)
+  const m = new THREE.MeshStandardMaterial({ color: src.color || '#cccccc', map: src.map || null, side: src.side, transparent: src.transparent, opacity: src.opacity, alphaTest: src.alphaTest || 0, vertexColors: !!src.vertexColors, roughness: src.roughness ?? 0.6, metalness: Math.min(0.7, src.metalness ?? 0) });
   if (src.emissive) { m.emissive.copy(src.emissive).multiplyScalar(Math.min(1, src.emissiveIntensity ?? 1)); m.emissiveMap = src.emissiveMap || null; }
-  const rough = src.roughness ?? 0.6; m.shininess = 10 + (1 - rough) * 110; m.specular.setScalar(0.08 + (1 - rough) * 0.35);
+  if (/^(glas|glass)/i.test(src.name || '')) { m.metalness = 0.35; m.roughness = Math.min(m.roughness, 0.1); m.envMapIntensity = 1.5; }
   m.name = src.name || ''; return m;
 };
 
@@ -31,7 +31,7 @@ function bake(mesh, mat) {
 }
 
 // Kontur des eigenen Autos: alle Punkte entlang der gemittelten Normalen etwas nach außen
-function outlineOf(geos, d = 0.08) {
+function outlineOf(geos, d = 0.022) {
   const g = mergeGeometries(geos.map(x => { const c = new THREE.BufferGeometry(); c.setAttribute('position', x.attributes.position.clone()); c.setAttribute('normal', x.attributes.normal.clone()); c.setIndex(x.index.clone()); return c; }));
   const p = g.attributes.position, nn = g.attributes.normal, sum = new Map(), key = i => `${Math.round(p.getX(i) * 500)},${Math.round(p.getY(i) * 500)},${Math.round(p.getZ(i) * 500)}`, keys = [];
   for (let i = 0; i < p.count; i++) { const k = key(i); keys.push(k); let s = sum.get(k); if (!s) sum.set(k, s = new THREE.Vector3()); s.x += nn.getX(i); s.y += nn.getY(i); s.z += nn.getZ(i); }

@@ -8,7 +8,7 @@ import { applyLayout, startEdit, stopEdit } from './layout.mjs';
 import { zoom } from './zoom.mjs';
 import { TEAM_NAME, TEAM_COLOR } from '../shared/teams.mjs';
 import { createRenderer as create2D } from './render.mjs';
-import { createRenderer3D, webglOK } from './render3d.mjs';
+import { createRenderer3D, webglOK, setQuality } from './render3d.mjs';
 import { loadModels } from './models3d.mjs';
 const USE3D = webglOK();
 // 3D für Strecken, Stadion und Übungsplatz. Ohne WebGL alles in 2D.
@@ -110,9 +110,16 @@ for (const [id, d] of [['zoomIn', 1], ['zoomOut', -1]]) $(id).onclick = e => { z
 function toggleSound() { const m = audio.toggle(); $('snd').textContent = m ? '🔇' : '🔊'; }
 $('game').addEventListener('webglcontextlost', e => {       // Gerät hat die 3D-Grafik beendet (z. B. Speicher knapp): auf 2D weiter
   e.preventDefault(); if (lost3d) return; lost3d = true;
-  const c = state.course; if (state.session && c) { state.renderer = createRenderer(null, c.world, c); state.renderer.reset?.(); $('game').classList.add('hidden'); $('game2d').classList.remove('hidden'); }
+  const c = state.course; if (state.session && c) { state.renderer = createRenderer(null, c.world, c); state.renderer.reset?.(); showView(); }
   try { bigMsg?.('3D-Grafik wurde vom Gerät beendet – es geht in 2D weiter'); } catch {}
 });
+// 3D <-> 2D jederzeit umschalten (auch mitten im Rennen)
+const showView = () => { const d3 = !!state.renderer?.is3d; $('game').classList.toggle('hidden', !d3); $('game2d').classList.toggle('hidden', d3); $('dim').textContent = d3 ? '2D' : '3D'; $('dim').classList.toggle('hidden', !USE3D || lost3d); };
+function setGfx(v) { localStorage.setItem('ur-2d', v === '2d' ? '1' : '0'); if (v !== '2d') { localStorage.setItem('ur-gfx', v); setQuality(v); } for (const j of ['gfx1', 'gfx2']) $(j).value = v; }
+$('dim').onclick = e => {
+  e.currentTarget.blur(); const c = state.course; if (!c || !state.renderer) return; const to2d = !!state.renderer.is3d;
+  setGfx(to2d ? '2d' : localStorage.getItem('ur-gfx') || 'auto'); state.renderer = createRenderer(null, c.world, c); state.renderer.reset?.(); showView(); toast(to2d ? '🗺️ 2D-Ansicht von oben' : '🏎️ 3D-Ansicht');
+};
 $('snd').textContent = audio.muted ? '🔇' : '🔊'; $('snd').onclick = e => { toggleSound(); e.currentTarget.blur(); };   // blur: sonst löst die Leertaste den Knopf aus
 const snd = { cd: null, ph: null, lap: 0, fin: false };
 function sounds(race, car) {
@@ -202,7 +209,7 @@ function startSandbox() {
   const s = state.session = new PracticeSession(state.world, course, { color: localStorage.getItem('ur-color') || '#e53935', kind: localStorage.getItem('ur-kind') || 'auto', name: localStorage.getItem('ur-name') || '' });
   s.onFx = onFx; state.sandbox = true; lastItem = null;
   $('lobby').classList.add('hidden'); document.body.classList.remove('done', 'soccer'); document.body.classList.add('ingame', 'arena', 'sandbox'); $('sbBack').classList.remove('hidden');
-  window.__game = { world: state.world, course, session: s }; startLoop();
+  window.__game = { world: state.world, course, session: s, get renderer() { return state.renderer; } }; startLoop();
 }
 function stopSandbox(showLobby = true) {
   if (!state.sandbox) return; state.sandbox = false; state.session = null; state.readInput.reset?.();
@@ -233,7 +240,7 @@ function setupGame(course) {
   state.renderer = createRenderer($('game'), state.world, course);     // einmal pro Strecke vorbereitet (Bäume, Dächer, Kacheln)
   state.drawMini = course._mini ||= createMinimap($('mini'), course, state.world);
   state.renderer.reset?.();
-  $('game').classList.toggle('hidden', !state.renderer.is3d); $('game2d').classList.toggle('hidden', !!state.renderer.is3d);
+  showView();
   $('help').classList.remove('hidden');
 }
 function startLoop() {
@@ -306,7 +313,7 @@ function startSolo() {
   for (const w of course.warnings) console.warn('Kurs-Warnung:', w);
   setupGame(course); document.body.classList.remove('done'); document.body.classList.add('ingame', 'solo');   // Einzelspieler: keine Items
   state.session = new LocalSession(state.world, course); Object.assign(snd, { cd: null, ph: null, lap: 0, fin: false });
-  window.__game = { world: state.world, course, session: state.session };
+  window.__game = { world: state.world, course, session: state.session, get renderer() { return state.renderer; } };
   startLoop();
 }
 
@@ -355,8 +362,8 @@ function startOnline() {
     for (const id of ids) { $(id).checked = cur; $(id).onchange = e => { localStorage.setItem(key, e.target.checked ? '1' : '0'); for (const j of ids) $(j).checked = e.target.checked; apply(e.target.checked); }; }
   };
   opt(['rot1', 'rot2'], 'ur-rot', 'norot', true);
-  for (const id of ['g2d1', 'g2d2']) { $(id).checked = localStorage.getItem('ur-2d') === '1'; if (!USE3D) { $(id).checked = true; $(id).disabled = true; }
-    $(id).onchange = e => { localStorage.setItem('ur-2d', e.target.checked ? '1' : '0'); for (const j of ['g2d1', 'g2d2']) $(j).checked = e.target.checked; warmKey = null; if (lobbyMsg) warm(lobbyMsg.settings); }; }
+  { const v = !USE3D || localStorage.getItem('ur-2d') === '1' ? '2d' : localStorage.getItem('ur-gfx') || 'auto';
+    for (const id of ['gfx1', 'gfx2']) { $(id).value = v; $(id).disabled = !USE3D; $(id).onchange = e => { setGfx(e.target.value); if (e.target.value !== '2d') loadModels(); warmKey = null; if (lobbyMsg) warm(lobbyMsg.settings); }; } }
   for (const id of ['swap', 'swap2']) { $(id).checked = swapOn; $(id).onchange = e => { swapOn = e.target.checked; localStorage.setItem('ur-swap', swapOn ? '1' : '0'); $('swap').checked = $('swap2').checked = swapOn; document.body.classList.toggle('swap', swapOn); applyLayout(); }; }
   const drawLobby = () => {
     if (!lobbyMsg) return;
@@ -461,7 +468,7 @@ function startOnline() {
     state.session = new NetSession(state.world, course, state.myId, m.players, m.countdown, m.laps, o => net.send(o), mode, { speed: m.speed, collide: m.collide });
     document.body.classList.toggle('soccer', mode === 'soccer'); document.body.classList.toggle('arena', mode !== 'race');
     state.session.raceNo = m.no; state.session.onFx = onFx; document.body.classList.remove('done'); document.body.classList.add('ingame'); lastItem = null; Object.assign(snd, { cd: null, ph: null, lap: 0, fin: false });
-    window.__game = { world: state.world, course, session: state.session };
+    window.__game = { world: state.world, course, session: state.session, get renderer() { return state.renderer; } };
     startLoop();
   }
   function onResults(m) {

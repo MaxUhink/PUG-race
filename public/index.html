@@ -119,6 +119,15 @@
   .zbtn { position: fixed; top: 8px; z-index: 25; width: 46px; font: 900 24px system-ui, Arial; padding: 3px 0; border-radius: 12px; border: 0; background: rgba(0,0,0,.55); color: #fff; cursor: pointer; } .zbtn.max { opacity: .4; }
   body.touch .zbtn { left: auto !important; right: 14px; } body.touch #zoomIn { top: 122px; } body.touch #zoomOut { top: 174px; }
   body.touch #snd { left: auto !important; right: 14px; transform: none !important; top: 70px !important; }
+  body.touch #dim { top: 14px; right: auto !important; left: calc(14px + 168px) !important; } .gfx { display: block; margin-top: 14px; color: #cfe3f7; font-size: 14px; } .card .gfx select { font-size: 16px; padding: 9px; margin-top: 4px; }
+  /* Bedienfeld: dunkle, plastische Knöpfe, Gas grün */
+  .box { background: linear-gradient(180deg, rgba(22,31,44,.80), rgba(12,18,27,.80)); border: 1px solid rgba(255,255,255,.10); box-shadow: 0 4px 16px rgba(0,0,0,.28); }
+  .sndbtn { background: linear-gradient(180deg, rgba(52,62,76,.82), rgba(22,29,39,.86)) !important; border: 1px solid rgba(255,255,255,.14) !important; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+  .tbtn { background: linear-gradient(180deg, rgba(66,77,92,.80), rgba(28,36,47,.86)); border: 2px solid rgba(255,255,255,.20); box-shadow: 0 5px 0 rgba(8,12,18,.55), 0 8px 18px rgba(0,0,0,.30), inset 0 1px 0 rgba(255,255,255,.22); }
+  .tbtn.tl, .tbtn.tr { border-radius: 50%; font-size: 34px; }
+  .tbtn.tg { background: linear-gradient(180deg, rgba(74,222,140,.94), rgba(22,158,88,.94)); border-color: rgba(220,255,235,.65); color: #fff; font-size: 24px; text-shadow: 0 1px 3px rgba(0,60,25,.6); }
+  .tbtn.on { background: linear-gradient(180deg, #ffe07a, #f2b632); color: #111; transform: translateY(3px); box-shadow: 0 2px 0 rgba(8,12,18,.55), inset 0 1px 0 rgba(255,255,255,.5); } .tbtn.tg.on { background: linear-gradient(180deg, #a5ffcb, #35c97c); }
+  .item { background: linear-gradient(180deg, #ffffff, #dfe6ee); box-shadow: 0 5px 0 rgba(120,85,0,.55), 0 8px 18px rgba(0,0,0,.35); } .item.off { box-shadow: none; }
   #rotHint { display: none; position: fixed; z-index: 8; left: 50%; top: 28%; transform: translateX(-50%); background: rgba(10,18,28,.8); color: #fff; font: 800 15px system-ui, Arial; padding: 6px 12px; border-radius: 12px; pointer-events: none; white-space: nowrap; }
   @media (orientation: portrait) { body.touch.ingame:not(.done) #rotHint { display: block; } }
   @media (max-width: 520px) { #podium .board td, #podium .board th { font-size: 13px; padding: 4px 5px; } #podium .board th:last-child, #podium .board td:last-child { display: none; } }
@@ -194,7 +203,7 @@
     <div class="row" style="margin-top:8px"><button class="btn small grey keysBtn pcOnly" style="margin:0">⌨️ Tasten belegen</button><button class="btn small grey layBtn touchOnly" style="margin:0">🧩 Tasten verschieben</button></div>
     <label class="chk swapRow"><input type="checkbox" id="swap"> Seiten tauschen (Lenken rechts, Gas/Bremse/Item links)</label>
     <label class="chk"><input type="checkbox" id="rot1" checked> Karte dreht sich mit dem Fahrzeug</label>
-    <label class="chk"><input type="checkbox" id="g2d1"> Einfache 2D-Ansicht (für langsame Geräte)</label>
+    <label class="gfx">Grafik <select id="gfx1"><option value="auto">Automatisch (empfohlen)</option><option value="0">Hoch – neue iPads, PC</option><option value="1">Mittel</option><option value="2">Sparsam</option><option value="3">Minimal – alte Geräte</option><option value="2d">Einfache 2D-Ansicht von oben</option></select></label>
     <button id="joinBtn" class="btn" disabled>Verbinde …</button>
     <p id="joinErr" class="err"></p>
   </div>
@@ -211,7 +220,7 @@
     <div class="row" style="margin-top:8px"><button class="btn small grey keysBtn pcOnly" style="margin:0">⌨️ Tasten belegen</button><button class="btn small grey layBtn touchOnly" style="margin:0">🧩 Tasten verschieben</button></div>
     <label class="chk swapRow"><input type="checkbox" id="swap2"> Seiten tauschen (Lenken rechts, Gas/Bremse/Item links)</label>
     <label class="chk"><input type="checkbox" id="rot2" checked> Karte dreht sich mit dem Fahrzeug</label>
-    <label class="chk"><input type="checkbox" id="g2d2"> Einfache 2D-Ansicht (für langsame Geräte)</label>
+    <label class="gfx">Grafik <select id="gfx2"><option value="auto">Automatisch (empfohlen)</option><option value="0">Hoch – neue iPads, PC</option><option value="1">Mittel</option><option value="2">Sparsam</option><option value="3">Minimal – alte Geräte</option><option value="2d">Einfache 2D-Ansicht von oben</option></select></label>
     <h2>In der Lobby (<span id="cnt">0</span>)</h2><ul id="plist" class="plist"></ul>
     <p class="muted" style="margin-top:14px">PC: Pfeiltasten (↓ = Bremse, danach rückwärts) und Leertaste für das Item (Tasten frei belegbar) – oder Maus. ↺ oben rechts: zurück zum letzten Checkpoint.</p>
   </div>
@@ -221,6 +230,7 @@
   <div id="keysList"></div><div class="row" style="margin-top:10px"><button id="keysReset" class="btn grey small" style="margin:0">Standard</button><button id="keysDone" class="btn small" style="margin:0">Fertig</button></div></div></div>
 <div id="podium" class="panel hidden"></div>
 <button id="snd" class="sndbtn" style="position:fixed;left:calc(50% - 34px);transform:translateX(-50%);top:8px;z-index:25;font-size:22px;padding:4px 10px;border-radius:12px;border:0;background:rgba(0,0,0,.55);color:#fff;cursor:pointer">🔊</button>
+<button id="dim" title="3D- oder 2D-Ansicht" aria-label="Zwischen 3D und 2D umschalten" class="sndbtn zbtn" style="left:calc(50% - 118px);font-size:17px;padding:8px 0">2D</button>
 <button id="zoomOut" title="Ansicht weiter weg" aria-label="Ansicht weiter weg" class="sndbtn zbtn" style="left:calc(50% + 14px)">－</button>
 <button id="zoomIn" title="Ansicht näher" aria-label="Ansicht näher" class="sndbtn zbtn" style="left:calc(50% + 66px)">＋</button>
 <div id="board" class="hidden"></div>

@@ -115,18 +115,19 @@ const BUILD = {
 
 // ---- Eigene Modelle (public/models/<art>.glb) ----
 export const MODEL_KINDS = Object.keys(BUILD);
-const own = new Map(); let loading = null;
+const own = new Map(), far = new Map(); let loading = null;
 const builtIn = (kind, color) => { const g = new THREE.Group(); (BUILD[kind] || BUILD.auto)(g, color); return g; };
 export const builtInSize = kind => new THREE.Box3().setFromObject(builtIn(kind, '#e53935')).getSize(new THREE.Vector3());
 export const hasOwnModel = kind => own.has(kind);
-export const useModel = (kind, model) => { if (model) own.set(kind, model); else own.delete(kind); };   // auch für die Prüfseite modell.html
+export const useModel = (kind, model) => { far.delete(kind); if (model) own.set(kind, model); else own.delete(kind); };   // auch für die Prüfseite modell.html
 export function loadModels() {               // einmal je Seite; Fehler sind nie schlimm: dann bleibt das eingebaute Fahrzeug
   return loading ||= (async () => {
     const list = await (await fetch('./models.json')).json(), kinds = MODEL_KINDS.filter(k => list[k]);
     if (!kinds.length) return;
-    const { parseModel } = await import('./blender.mjs');
+    const { parseModel } = await import('./blender.mjs'), fern = await fetch('./models/fern/index.json').then(r => r.ok ? r.json() : {}).catch(() => ({}));
     await Promise.all(kinds.map(async k => {
-      try { const r = await fetch('./models/' + k + '.glb'); if (!r.ok) throw new Error('HTTP ' + r.status); own.set(k, await parseModel(await r.arrayBuffer(), builtInSize(k))); }
+      try { const r = await fetch('./models/' + k + '.glb'); if (!r.ok) throw new Error('HTTP ' + r.status); own.set(k, await parseModel(await r.arrayBuffer(), builtInSize(k)));
+        if (fern[k] === list[k]) { const q = await fetch('./models/fern/' + k + '.glb'); if (q.ok) far.set(k, await parseModel(await q.arrayBuffer(), builtInSize(k))); } }   // einfache Fassung nur, wenn sie zu genau dieser Datei gehört
       catch (e) { console.warn(`Modell ${k}.glb wird nicht benutzt:`, e.message); }
     }));
   })().catch(e => console.warn('Eigene Modelle nicht geladen:', e.message));
@@ -134,6 +135,7 @@ export function loadModels() {               // einmal je Seite; Fehler sind nie
 
 export function makeVehicle(kind, color) {
   color ||= '#e53935'; const g = own.has(kind) ? own.get(kind).make(color) : builtIn(kind, color);
+  if (own.has(kind) && far.has(kind)) { const near = [...g.children], f = far.get(kind).make(color); f.visible = false; g.add(f); let on = false; g.userData.lod = v => { if (v === on) return; on = v; f.visible = v; for (const o of near) o.visible = !v; }; }
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   return g;
 }

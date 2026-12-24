@@ -1,5 +1,6 @@
 // 3D-Siegerpodest: drei Stufen, die Fahrzeuge der ersten drei erscheinen nacheinander (3, 2, 1), Kamera kreist langsam.
 import * as THREE from 'three';
+import { applyEnvironment } from './stoffe.mjs';
 import { makeVehicle, animateVehicle } from './models3d.mjs';
 
 export function mountPodium3D(el, byPlace) {
@@ -9,7 +10,7 @@ export function mountPodium3D(el, byPlace) {
   gl.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5)); gl.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(38, 2, 0.1, 100);
   scene.add(new THREE.HemisphereLight('#ffffff', '#887766', 1.5));
-  const sun = new THREE.DirectionalLight('#fff3dd', 1.8); sun.position.set(4, 10, 6); scene.add(sun);
+  const sun = new THREE.DirectionalLight('#fff3dd', 1.8); sun.position.set(4, 10, 6); scene.add(sun); gl.toneMapping = THREE.NeutralToneMapping; applyEnvironment(gl, scene, 0.7);
   const POS = { 1: [0, 2.4], 2: [3.4, 1.6], 3: [-3.4, 1.1] }, COL = { 1: '#ffd54f', 2: '#cfd8dc', 3: '#d7a26b' };
   const cars = {};
   for (const p of [1, 2, 3]) {
