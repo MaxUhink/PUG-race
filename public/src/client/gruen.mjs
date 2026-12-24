@@ -1,6 +1,7 @@
 // Bäume, Büsche, Hecken, Zäune und Laternen für die 3D-Strecke. Alles als Instanzen in Kacheln; weit weg einfachere Bäume.
 import * as THREE from 'three';
 import { tex, foliage, ground } from './stoffe.mjs';
+import { inEinfahrt } from './parken.mjs';
 import { mergeGeometries } from '../../vendor/addons/utils/BufferGeometryUtils.js';
 import { distPointSeg, pointInPoly } from '../shared/geometry.mjs';
 
@@ -59,7 +60,7 @@ export function plantTrees(trees, grp) {
 }
 
 // ---- Vorgärten: Hecken, Mauern und Zäune hinter dem Gehweg, dazu Laternen ----
-export function frontGardens(world, grp) {
+export function frontGardens(world, grp, einfahrten = []) {
   const segs = []; for (const r of world.decorRoads) for (let i = 0; i < r.pts.length - 1; i++) segs.push([...r.pts[i], ...r.pts[i + 1]]);
   const CH = 90, tiles = new Map(), tile = (x, y) => { const k = Math.floor(x / CH) + ':' + Math.floor(y / CH); if (!tiles.has(k)) tiles.set(k, { hecke: [], mauer: [], zaun: [] }); return tiles.get(k); };
   const school = world.mainSchool?.pts, tmp = {};
@@ -77,7 +78,7 @@ export function frontGardens(world, grp) {
         for (let d = 0; d < L; d += 1) if (run + d >= lampAt) { lampAt += 34; const off = r.hw + 0.75, x = ax + ux * d + nx * off, y = ay + uy * d + ny * off; if (world.roadDist(x, y) > 0.6 && clear(x, y, 0.6) && (side > 0) === (Math.floor(lampAt / 34) % 2 > 0)) lamps.push([x, y, Math.atan2(-ny, -nx)]); }
         for (let d = step / 2; d + step / 2 <= L + 0.01; d += step) {
           const off = r.hw + 3.25, x = ax + ux * d + nx * off, y = ay + uy * d + ny * off, R = rng(Math.floor((run + d) / 18) * 131 + ri * 977 + (side > 0 ? 7 : 0)), kind = R(), gap = R();
-          if (kind < 0.16 || Math.abs(((run + d) % 18) - gap * 18) < 2.1) continue;                                  // offen bzw. Einfahrt
+          if (inEinfahrt(einfahrten, x, y) || kind < 0.16 || Math.abs(((run + d) % 18) - gap * 18) < 2.1) continue;                                  // offen bzw. Einfahrt
           if (world.roadDist(x, y) < 3.0 || world.roadDist(x + nx * 5, y + ny * 5, 9) < 7 || !clear(x, y, 1.3) || (school && pointInPoly(x, y, school)) || !house(x, y, nx, ny)) continue;
           if (segs.some(s => Math.abs(s[0] - x) < 90 && distPointSeg(x, y, s[0], s[1], s[2], s[3], tmp) < 2.2 && Math.abs((s[2] - s[0]) * ux + (s[3] - s[1]) * uy) < 0.9 * Math.hypot(s[2] - s[0], s[3] - s[1]))) continue;      // einmündender Weg: frei lassen (Wege längs der Straße stören nicht)
           const T = tile(x, y), cz = y;

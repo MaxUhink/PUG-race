@@ -598,6 +598,7 @@ export function createRenderer3D(canvas, world, course) {
     camera.updateProjectionMatrix();
 
     // Bäume je Kachel: nah ausführlich, fern einfach
+    for (const T of st.parken || []) T.g.visible = L.nah > 0 && !view && Math.hypot(T.x - camera.position.x, T.y - camera.position.z) < L.nah + 85;
     for (const T of st.tiles || []) { const d = Math.hypot(T.x - camera.position.x, T.y - camera.position.z), z = view ? 2 : d > L.far + 75 ? 3 : L.nah > 0 && d < L.nah + 40 ? 0 : d < Math.min(230, L.far * 0.7) ? 1 : 2; if (T.state !== z) { T.state = z; T.all.visible = z < 3; T.near.visible = z === 0; T.far.visible = z === 1; T.mini.visible = z === 2; } }
     dome.position.copy(camera.position);
     // Nächster Checkpoint
@@ -703,7 +704,7 @@ export function createRenderer3D(canvas, world, course) {
     mine.visible = !view && !cockpit && !!me && me === session.me && (race?.phase === 'countdown' || (race?.time || 0) < 6);   // Ring und „DU“ nur am Start: danach stört nichts den Blick
     if (mine.visible) { mine.position.set(me.x, 0, me.y); const s = 1 + 0.08 * Math.sin(t * 5); mine.children[0].scale.set(s, s, 1); mine.children[1].position.y = 2.5 + Math.sin(t * 4) * 0.1; mine.children[1].visible = race?.phase === 'countdown'; }   // „DU“ nur im Countdown: verdeckt sonst Hindernisse direkt voraus
     for (const s of markSprites) { const d = camera.position.distanceTo(s.position); s.visible = d > 14 && d < 90; }
-    for (const s of floatNames) { const d = camera.position.distanceTo(s.position), k = Math.max(1, Math.min(3, d / 60)); s.visible = d > 14 && d < 210 && !view; s.scale.set(s.userData.sx * k, s.userData.sy * k, 1); s.material.opacity = d < 30 ? 0.3 : 0.75; }
+    for (const s of floatNames) { const d = camera.position.distanceTo(s.position), k = Math.max(1, Math.min(3, d / 60)); s.visible = d > 45 && d < 210 && !view; s.scale.set(s.userData.sx * k, s.userData.sy * k, 1); s.material.opacity = 0.75 * Math.min(1, (d - 45) / 25); }
     if (schoolSign) { const d = camera.position.distanceTo(schoolSign.position), k = Math.max(1, Math.min(2.6, d / 120)); schoolSign.visible = d > 25 && d < 420; schoolSign.scale.set(44 * k, 11 * k, 1); schoolSign.material.opacity = d < 60 ? 0.35 : 1; }
 
     if (view) {                             // Tafel: Namen, die sich überdecken würden, ausblenden (bereits sichtbare haben Vorrang)

@@ -5,6 +5,7 @@ import { objektListe, ladeObjekte } from './objekte.mjs';
 import { buildScenery } from './scenery.mjs';
 import { footOnRoad } from '../shared/world.mjs';
 import { ground, painted, wall, roof, windows } from './stoffe.mjs';
+import { parkplaetze, parkendeAutos } from './parken.mjs';
 import { plantTrees, frontGardens } from './gruen.mjs';
 
 // ---- Geometrie-Helfer: Dreiecke in Arrays sammeln, am Ende EIN Mesh pro Farbe/Ebene ----
@@ -344,7 +345,7 @@ export function buildStatic(world) {
     img.onload = () => { const t = new THREE.Texture(img); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; m.map = t; m.needsUpdate = true; logo.scale.set(64, 64 * img.naturalHeight / img.naturalWidth, 1); logo.visible = true; };
     grp.add(logo);
   }
-  const treeGrp = new THREE.Group(); grp.add(treeGrp); const tiles = plantTrees(buildScenery(world).trees.filter(t => !world.pitches.some(p => { const c = p.pts.reduce((a, q) => [a[0] + q[0] / p.pts.length, a[1] + q[1] / p.pts.length], [0, 0]), k = 1.55; return inPoly(c[0] + (t.x - c[0]) / k, c[1] + (t.y - c[1]) / k, p.pts); })), treeGrp); frontGardens(world, grp);
+  const treeGrp = new THREE.Group(); grp.add(treeGrp); const baeume = buildScenery(world).trees.filter(t => !world.pitches.some(p => { const c = p.pts.reduce((a, q) => [a[0] + q[0] / p.pts.length, a[1] + q[1] / p.pts.length], [0, 0]), k = 1.55; return inPoly(c[0] + (t.x - c[0]) / k, c[1] + (t.y - c[1]) / k, p.pts); })), tiles = plantTrees(baeume, treeGrp), P = parkplaetze(world, baeume); frontGardens(world, grp, P); const parken = parkendeAutos(P, grp);
   grp.updateMatrixWorld(true); grp.updateMatrixWorld = () => {};       // steht für immer still: nicht jedes Bild tausende Lagen neu rechnen
-  const st = { grp, treeGrp, tiles, center: [cx, cz], size }; STATIC.set(world.map, st); return st;
+  const st = { grp, treeGrp, tiles, parken, center: [cx, cz], size }; STATIC.set(world.map, st); return st;
 }
