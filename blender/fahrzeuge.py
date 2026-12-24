@@ -347,6 +347,8 @@ ALL = dict(auto=auto, sport=sport, moto=moto, scooter=scooter, bike=bike, horse=
 if __name__ == '__main__':
     a = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
     for k in (a or ALL): reset(); ALL[k](); export(k); fern(k)
+    sys.path.insert(0, os.path.join(HERE, '../werkzeug')); from glb_klein import klein
+    for k in (a or ALL): klein(OUT + k + '.glb'); klein(OUT + 'fern/' + k + '.glb')
     import json; F = OUT + 'fern/index.json'; d = json.load(open(F)) if os.path.exists(F) else {}                 # Größe der zugehörigen Datei: das Spiel nutzt "fern" nur, wenn sie passt
     for k in (a or ALL): d[k] = os.path.getsize(OUT + k + '.glb')
     json.dump(d, open(F, 'w'))

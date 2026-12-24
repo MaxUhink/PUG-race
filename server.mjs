@@ -48,7 +48,7 @@ const server = http.createServer((req, res) => {
     if (err || !st.isFile()) { res.writeHead(404); return res.end('Nicht gefunden'); }
     const type = MIME[path.extname(file)] || 'application/octet-stream', etag = `"${st.size}-${Math.round(st.mtimeMs)}"`;
     if (req.headers['if-none-match'] === etag) { res.writeHead(304, { ETag: etag }); return res.end(); }   // unverändert: nichts erneut senden (30 Geräte im Schul-WLAN)
-    let gz = /gzip/.test(req.headers['accept-encoding'] || '') && /json|javascript|html|css|svg/.test(type);
+    let gz = /gzip/.test(req.headers['accept-encoding'] || '') && /json|javascript|html|css|svg|gltf/.test(type);
     const send = data => { res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache', ETag: etag, ...(gz ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}) }); res.end(data); };
     const hit = gz && gzCache.get(file);
     if (hit && hit.etag === etag) return send(hit.data);

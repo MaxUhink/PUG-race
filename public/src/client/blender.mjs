@@ -88,10 +88,10 @@ export function prepareModel(scene, target) {
   const paint = (m, color) => { if (!lack.includes(m)) return m; const id = m.uuid + color; if (!tinted.has(id)) { const c2 = m.clone(); c2.color.set(color); tinted.set(id, c2); } return tinted.get(id); };
 
   const make = color => {
-    const g = new THREE.Group(); g.userData.blend = { outline }; g.userData.spin = [];
+    const g = new THREE.Group(), body = new THREE.Group(); g.add(body); g.userData.blend = { outline }; g.userData.spin = []; g.userData.chassis = body;     // Karosserie getrennt von den Rädern: neigt sich in Kurven
     for (const p of parts) {
-      const h = p.role === 'fix' ? g : new THREE.Group(); if (h !== g) { h.position.copy(p.piv); g.add(h); }
-      if (p.role === 'leg') h.userData.leg = p.sign; if (p.role === 'tail') h.userData.tail = true; if (p.role === 'wheel') g.userData.spin.push({ h, r: Math.max(0.1, p.r) });
+      const h = p.role === 'fix' ? body : new THREE.Group(); if (h !== body) { h.position.copy(p.piv); (p.role === 'wheel' ? g : body).add(h); }
+      if (p.role === 'leg') h.userData.leg = p.sign; if (p.role === 'tail') h.userData.tail = true; if (p.role === 'wheel') { h.rotation.order = 'YXZ'; g.userData.spin.push({ h, r: Math.max(0.1, p.r), front: p.piv.x > 0.2 }); }
       for (const { mat, geo } of p.meshes) h.add(new THREE.Mesh(geo, paint(mat, color)));
     }
     return g;

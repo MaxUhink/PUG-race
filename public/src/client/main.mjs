@@ -8,8 +8,9 @@ import { applyLayout, startEdit, stopEdit } from './layout.mjs';
 import { zoom } from './zoom.mjs';
 import { TEAM_NAME, TEAM_COLOR } from '../shared/teams.mjs';
 import { createRenderer as create2D } from './render.mjs';
-import { createRenderer3D, webglOK, setQuality } from './render3d.mjs';
+import { createRenderer3D, webglOK, setQuality, tooSlow } from './render3d.mjs';
 import { loadModels } from './models3d.mjs';
+import { drawPreviews, freePreviews } from './vorschau.mjs';
 const USE3D = webglOK();
 // 3D für Strecken, Stadion und Übungsplatz. Ohne WebGL alles in 2D.
 let lost3d = false;
@@ -236,6 +237,7 @@ function warm(st) {
   } catch (e) { console.warn('Vorbereitung fehlgeschlagen', e); } }, { timeout: 3000 });
 }
 function setupGame(course) {
+  freePreviews();
   state.course = course; state.world = course.world;
   state.renderer = createRenderer($('game'), state.world, course);     // einmal pro Strecke vorbereitet (Bäume, Dächer, Kacheln)
   state.drawMini = course._mini ||= createMinimap($('mini'), course, state.world);
@@ -274,6 +276,7 @@ function tickGame(dt) {
   s.update(dt, done ? { throttle: 0, brake: 1, steer: 0, handbrake: true } : inp); if (s.mode !== 'sandbox') sounds(race, car); if (s.boxes) { updateItemUi(s); if (!course.arena) drawBoard(s); }
   if (s.mode === 'soccer') updateSoccerUi(s);
   const vc = s.viewCar || car;           // Staffel: Wartende sehen ihr Team fahren
+  if (state.renderer.is3d && tooSlow()) { setQuality('auto'); $('dim').click(); toast('🗺️ 3D ruckelt auf diesem Gerät – jetzt 2D-Ansicht'); }
   if (done) state.renderer.render(s, null, overviewView(course)); else { state.renderer.render(s); state.drawMini(vc, state.renderer.angle(), s); }
   if (!course.arena) {                                  // aktuelle Straße (kleine Anzeige oben in der Mitte)
     const nowT = performance.now();
@@ -355,6 +358,7 @@ function startOnline() {
       const box = $(id); box.innerHTML = '';
       for (const [k, v] of Object.entries(KINDS)) { const b = document.createElement('button'); b.className = 'kb' + (k === myKind ? ' sel' : ''); b.innerHTML = `<canvas class="kpv" width="92" height="104"></canvas>${v.name}`; preview(b.firstChild, k); b.onclick = () => { myKind = k; localStorage.setItem('ur-kind', k); drawKinds(); if (joined) net.send({ t: 'profile', kind: k }); }; box.appendChild(b); }
     }
+    if (want3d() && !state.session) drawPreviews([...document.querySelectorAll('#kinds .kpv, #kinds2 .kpv')].map((canvas, i) => ({ canvas, kind: Object.keys(KINDS)[i % Object.keys(KINDS).length] })), myColor);     // Bilder der 3D-Modelle, sobald geladen
   };
   const opt = (ids, key, cls, inv = false) => {      // Schalter, der in localStorage gemerkt wird und eine Body-Klasse setzt
     const apply = v => { document.body.classList.toggle(cls, inv ? !v : v); };

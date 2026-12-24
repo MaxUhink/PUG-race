@@ -4,9 +4,9 @@ import * as THREE from 'three';
 import { ITEMS } from '../shared/items.mjs';
 import { kidsAt, KID, PLACE_ICON } from '../shared/places.mjs';
 import { buildStatic, Bucket, ribbon, flatMat } from './welt3d.mjs';
-import { tex, ground, skyDome, applyEnvironment, HORIZON, wind } from './stoffe.mjs';
+import { ground, painted, skyDome, applyEnvironment, HORIZON, wind } from './stoffe.mjs';
 import { PHYS } from '../shared/config.mjs';
-import { makeVehicle, makeOutline, animateVehicle, loadModels, hasOwnModel } from './models3d.mjs';
+import { makeVehicle, makeOutline, animateVehicle, leanVehicle, loadModels, hasOwnModel } from './models3d.mjs';
 import { hopOf } from './session.mjs';
 import { soccerStations, STATION_R } from '../shared/arena.mjs';
 import { zoom } from './zoom.mjs';
@@ -27,25 +27,30 @@ function getGL(canvas) {
 }
 
 // ---- Grafikstufen: automatisch (je Gerät gemerkt) oder in der Lobby fest gewählt ----
+// viele = höchstens so viele fremde Fahrzeuge gleichzeitig in voller Ausführung (Start mit 30 Kindern)
 // nah = bis zu dieser Entfernung volle Bäume, lod = ab hier einfache Fahrzeuge
 const LV = [
-  { dpr: 1.75, far: 430, shadows: true, map: 2048, nah: 85, lod: 32, garten: true },
-  { dpr: 1.35, far: 330, shadows: true, map: 1024, nah: 45, lod: 20, garten: true },
-  { dpr: 1.0, far: 230, shadows: false, map: 0, nah: 0, lod: 12, garten: true },
-  { dpr: 0.75, far: 150, shadows: false, map: 0, nah: 0, lod: 0, garten: false }];
-const Q = { lvl: 0, ema: 16, bad: 0, t: 0, fix: false };
+  { dpr: 1.75, far: 430, shadows: true, map: 2048, nah: 85, lod: 32, viele: 9, garten: true },
+  { dpr: 1.35, far: 330, shadows: true, map: 1024, nah: 45, lod: 20, viele: 6, garten: true },
+  { dpr: 1.0, far: 230, shadows: false, map: 0, nah: 0, lod: 12, viele: 3, garten: true },
+  { dpr: 0.75, far: 150, shadows: false, map: 0, nah: 0, lod: 0, viele: 0, garten: false }];
+const Q = { lvl: 0, ema: 16, bad: 0, t: 0, fix: false, lahm: 0, zu: 0 };
 export function setQuality(v) {       // 'auto' oder 0…3
-  Q.fix = v !== 'auto' && v !== null && v !== undefined; Q.bad = 0; Q.ema = 16;
+  Q.fix = v !== 'auto' && v !== null && v !== undefined; Q.bad = 0; Q.ema = 16; Q.lahm = Q.zu = 0;
   try { Q.lvl = Q.fix ? Math.min(3, Math.max(0, +v || 0)) : Math.min(3, Math.max(0, +localStorage.getItem('ur-q4') || 0)); } catch { Q.lvl = Q.fix ? +v || 0 : 0; }
 }
 export const getQuality = () => Q.lvl;
+export const tooSlow = () => Q.zu > 4000;      // auch auf der kleinsten Stufe unter ca. 11 Bilder/s: besser auf 2D wechseln
 try { setQuality(localStorage.getItem('ur-gfx') ?? 'auto'); } catch { setQuality('auto'); }
 function adapt() {
-  const now = performance.now(), dt = now - (Q.t || now); Q.t = now;
-  if (Q.fix || dt <= 0 || dt > 250) return;
+  const now = performance.now(); let dt = now - (Q.t || now); Q.t = now;
+  if (Q.fix || dt <= 0 || document.hidden) return;
+  if (dt > 250) { if (++Q.lahm < 4 || dt > 6000) return; } else Q.lahm = 0;      // einzelne Pausen (Tabwechsel, Laden) zählen nicht, dauerhaft langsame Geräte schon
+
   Q.ema += (dt - Q.ema) * 0.08;
   Q.bad = Q.ema > 25 ? Q.bad + dt : Math.max(0, Q.bad - dt * 0.5);
   if (Q.bad > 1500 && Q.lvl < 3) { Q.lvl++; Q.bad = 0; Q.ema = 16; try { localStorage.setItem('ur-q4', Q.lvl); } catch {} }
+  Q.zu = Q.lvl === 3 && Q.ema > 90 ? Q.zu + dt : 0;
 }
 
 function textSprite(text, { size = 48, color = '#fff', bg = 'rgba(0,0,0,.55)', h = 1.4, pad = 14 } = {}) {
@@ -70,9 +75,6 @@ function bannerTex() {
   for (let i = 0; i < 2; i++) { g.fillStyle = C[i * 3 % 6]; g.fillRect(i * 256, 0, 256, 64); g.fillStyle = '#fff'; g.font = 'bold 34px system-ui, Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(i ? 'PETER-USTINOV' : 'PUG MONHEIM', i * 256 + 128, 34); }
   const t = new THREE.CanvasTexture(cv); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
 }
-const turf = (map, w, h, kind) => { const m = new THREE.MeshStandardMaterial({ map, roughness: 1, color: kind === 'soccer' ? '#c2cbaf' : '#ffffff' }), name = kind === 'soccer' ? 'gras_c' : 'asphalt_c', d = tex(name);     // Halme bzw. Asphaltkörnung über die gemalten Linien legen
-  m.onBeforeCompile = sh => { sh.uniforms.uD = { value: d }; sh.uniforms.uR = { value: new THREE.Vector3(w / 5, h / 5, kind === 'soccer' ? 0.22 : 0.10) }; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uD; uniform vec3 uR;').replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= mix(1.0, clamp(texture2D(uD, vMapUv * uR.xy).g / uR.z, 0.3, 2.2), 0.55);'); };
-  return m; };
 function buildArenaStatic(world) {
   const A = world.arena; if (ARENA_ST.has(A.kind)) return ARENA_ST.get(A.kind);
   const grp = new THREE.Group(), hl = A.L / 2, hw = A.W / 2, PX = 8;
@@ -100,7 +102,7 @@ function buildArenaStatic(world) {
     g.font = 'bold 9px system-ui, Arial'; g.textAlign = 'center'; g.fillStyle = 'rgba(255,255,255,.25)'; g.fillText('ÜBUNGSPLATZ', 0, 40);
   }
   const ftex = new THREE.CanvasTexture(cv); ftex.colorSpace = THREE.SRGBColorSpace; ftex.anisotropy = 8;
-  const field = new THREE.Mesh(new THREE.PlaneGeometry(fw, fh), turf(ftex, fw, fh, A.kind)); field.rotation.x = -Math.PI / 2; field.position.y = 0.02; field.receiveShadow = true; grp.add(field);
+  const field = new THREE.Mesh(new THREE.PlaneGeometry(fw, fh), painted(ftex, fw, fh, A.kind === 'soccer' ? 'gras' : 'asphalt', A.kind === 'soccer' ? 0.22 : 0.10, A.kind === 'soccer' ? '#c2cbaf' : '#ffffff')); field.rotation.x = -Math.PI / 2; field.position.y = 0.02; field.receiveShadow = true; grp.add(field);
   const img = new Image(); img.src = 'assets/pug-ring.png';
   const lm = new THREE.MeshBasicMaterial({ transparent: true, opacity: A.kind === 'soccer' ? 0.55 : 0.35, depthWrite: false }); const ls = A.kind === 'soccer' ? 16 * A.W / 68 : 20;
   const logo = new THREE.Mesh(new THREE.PlaneGeometry(ls, ls), lm); logo.rotation.x = -Math.PI / 2; logo.position.y = 0.05; logo.visible = false; grp.add(logo);
@@ -185,7 +187,7 @@ export function createRenderer3D(canvas, world, course) {
   scene.fog = new THREE.Fog(HORIZON, 140, 400);
   const hemi = new THREE.HemisphereLight('#dcecff', '#8f8a70', 0.95); scene.add(hemi);
   const sun = new THREE.DirectionalLight('#ffedd0', 3.1); sun.position.set(60, 85, 50); scene.add(sun, sun.target);
-  Object.assign(sun.shadow.camera, { left: -58, right: 58, top: 58, bottom: -58, near: 1, far: 260 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; sun.shadow.radius = 2;
+  Object.assign(sun.shadow.camera, { left: -58, right: 58, top: 58, bottom: -58, near: 1, far: 260 }); sun.shadow.bias = -0.0009; sun.shadow.normalBias = 0.12; sun.shadow.radius = 2;
   const SUN = new THREE.Vector3(0.52, 0.74, 0.43).normalize();
   const camera = new THREE.PerspectiveCamera(70, 1, 0.5, 300);
   // Zuschauer auf dem Schulgelände: 3 Instanz-Meshes (Körper, Kopf, hochgerissene Arme) = nur 3 Zeichenaufrufe
@@ -201,7 +203,7 @@ export function createRenderer3D(canvas, world, course) {
   function updateFans(t, cheer) {
     if (!fanObj) return;
     const { body, head, arms, m4, q, e, p, sc } = fanObj;
-    if (camera.position.distanceTo(p.set(fans[0].x, 0, fans[0].y)) > 260) return;      // weit weg: nicht animieren
+    if (!world.arena && camera.position.distanceTo(p.set(fans[0].x, 0, fans[0].y)) > 260) return;      // weit weg: nicht animieren
     fans.forEach((f, i) => {
       const j = cheer ? Math.abs(Math.sin(t * (5 + (i % 3)) + i)) * 0.35 : 0, wave = cheer ? Math.sin(t * 8 + i) * 0.4 : 0;
       q.setFromEuler(e.set(0, -f.face, 0));
@@ -219,6 +221,8 @@ export function createRenderer3D(canvas, world, course) {
   // Strecke: Fahrlinie mit Pfeilen, Start/Ziel, Zebrastreifen
   const route = new Bucket(), chev = new Bucket(), zebra = new Bucket();
   const rpts = course.route.segs.map(s => [s.ax, s.ay]); if (rpts.length) { rpts.push(rpts[0]); ribbon(route, rpts, 0.2, 0.115, false); }
+  let tafelLinie = null;                                  // breite Streckenlinie nur für die Tafel-Übersicht
+  if (rpts.length && !world.arena) { const b = new Bucket(); ribbon(b, rpts, 1.7, 0.5, false); tafelLinie = b.mesh(new THREE.MeshBasicMaterial({ color: '#ffc400', transparent: true, opacity: 0.85, side: THREE.DoubleSide, toneMapped: false })); tafelLinie.visible = false; scene.add(tafelLinie); }
   for (let s = 6; s < course.route.length; s += 9) {
     const p = course.route.pointAt(s), nx = -p.ty, nz = p.tx;
     const tip = [p.x + p.tx * 0.4, 0.14, p.y + p.ty * 0.4], l = [p.x - p.tx * 0.3 + nx * 0.4, 0.14, p.y - p.ty * 0.3 + nz * 0.4], r = [p.x - p.tx * 0.3 - nx * 0.4, 0.14, p.y - p.ty * 0.3 - nz * 0.4];
@@ -482,6 +486,19 @@ export function createRenderer3D(canvas, world, course) {
     return o;
   }
 
+  // Reifenspuren: feste Zahl dunkler Streifen, die ältesten werden überschrieben
+  const ROLLS = new Set(['auto', 'sport', 'moto']), skids = (() => {
+    const N = 420, g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2); const m = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: '#0c0d10', transparent: true, opacity: 0.34, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), N), M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), s = new THREE.Vector3(); let n = 0, dirty = false;
+    m.count = 0; m.frustumCulled = false; m.renderOrder = 2; scene.add(m);
+    return {
+      add(o, c, ch, sh) {
+        const bx = c.x - ch * 1.3, by = c.y - sh * 1.3; if (!o.sk) { o.sk = [bx, by]; return; }
+        const dx = bx - o.sk[0], dy = by - o.sk[1], l = Math.hypot(dx, dy); if (l < 0.4) return; o.sk = [bx, by]; if (l > 4) return;
+        q.setFromAxisAngle(up, -Math.atan2(dy, dx)); for (const e of c.kind === 'moto' ? [0] : [-0.8, 0.8]) { m.setMatrixAt(n % N, M.compose(p.set(bx - dx / 2 - sh * e, 0.112, by - dy / 2 + ch * e), q, s.set(l + 0.05, 1, 0.2))); n++; } dirty = true;
+      },
+      flush() { if (dirty) { m.count = Math.min(n, N); m.instanceMatrix.needsUpdate = true; dirty = false; } }
+    };
+  })();
   // ---- Kamera ----
   const cam = { yaw: undefined, pos: new THREE.Vector3(), init: false, a: 0 };
   const EYE = { auto: [0.1, 1.15], sport: [-0.1, 0.95], moto: [0.4, 1.75], scooter: [0.3, 2.0], bike: [0.2, 1.85], horse: [1.0, 2.9], squirrel: [1.2, 1.15], snail: [1.6, 1.25] };
@@ -500,17 +517,18 @@ export function createRenderer3D(canvas, world, course) {
     const L = LV[Q.lvl]; if (view) { scene.fog.near = 1e4; scene.fog.far = 2e4; camera.far = 4000; } else { scene.fog.near = L.far * 0.4; scene.fog.far = L.far; camera.far = L.far + 20; }   // Übersicht/Tafel: kein Nebel
     const shad = L.shadows && !view; gl.shadowMap.enabled = shad; sun.castShadow = shad; wind.value = t % 1000; dome.position.copy(camera.position);
     if (L.map && sun.shadow.mapSize.x !== L.map) { sun.shadow.mapSize.set(L.map, L.map); sun.shadow.map?.dispose(); sun.shadow.map = null; }
-    if (st.garten !== L.garten) { st.garten = L.garten; st.grp.traverse(o => { if (o.userData.garten) o.visible = L.garten; }); }
+    { const g = L.garten && !(view && view.bb), z = !(view && view.bb); if (st.garten !== g || st.zier !== z) { st.garten = g; st.zier = z; st.grp.traverse(o => { if (o.userData.garten) o.visible = g; if (o.userData.zier) o.visible = z; }); } }   // Tafel: Zäune, Simse usw. sieht man aus der Höhe nicht
     if (st.grp.parent !== scene) scene.add(st.grp);
     const me = session.viewCar || session.me, race = session.race;
 
     // Kamera
     let cockpit = false;
     if (view && world.arena) {       // Stadion/Übungsplatz: fest von der Seite, leicht schräg (Fernsehblick)
-      const A = world.arena; camera.fov = 45; camera.position.set(0, A.W * 0.95, A.W * 1.05); camera.lookAt(0, 0, 4); cam.a = 0;
+      const A = world.arena, frei = view.ox ? 0.74 : 0.96, D = Math.max(A.W * 1.42, (A.L + 8) / (0.828 * camera.aspect * frei) + A.W * 0.37);   // so weit weg, dass das ganze Feld samt Toren neben die Rangliste passt
+      camera.fov = 45; camera.position.set(0, D * 0.67, D * 0.74); camera.lookAt(0, 0, 4); cam.a = 0;
     } else if (view && view.bb) {           // Tafel: Kamera kreist langsam schräg über der ganzen Strecke
       const [x0, y0, x1, y1] = view.bb, cx = (x0 + x1) / 2, cz = (y0 + y1) / 2, ext = Math.max(x1 - x0, y1 - y0) * 0.5;
-      const a = t * 0.04, hgt = ext * 1.5, off = ext * 0.75;
+      const a = t * 0.04, hgt = ext * 1.72, off = ext * 0.75;
       camera.fov = 50; camera.position.set(cx + Math.cos(a) * off, hgt, cz + Math.sin(a) * off); camera.lookAt(cx, 0, cz);
       cam.a = 0;
     } else if (view) {
@@ -554,6 +572,8 @@ export function createRenderer3D(canvas, world, course) {
       const g = 116 / (L.map || 1024) * 4, sx = Math.round((me.x + Math.cos(cam.yaw) * 30) / g) * g, sz = Math.round((me.y + Math.sin(cam.yaw) * 30) / g) * g;
       sun.target.position.set(sx, 0, sz); sun.position.set(sx + SUN.x * 130, SUN.y * 130, sz + SUN.z * 130);
     }
+    if (tafelLinie) tafelLinie.visible = !!view;
+    camera.near = view ? Math.max(0.5, camera.position.y * 0.4) : 0.5; dome.scale.setScalar(Math.max(50, camera.near * 3));   // von oben: genauere Tiefe, sonst flackern flache Flächen ineinander
     if (view?.ox) camera.setViewOffset(W, H, W * view.ox, 0, W, H); else if (camera.view?.enabled) camera.clearViewOffset();   // Tafel: Bild nach links, weg von der Rangliste
     camera.updateProjectionMatrix();
 
@@ -607,7 +627,7 @@ export function createRenderer3D(canvas, world, course) {
       const bob = Math.sin(t * 3 + b.id) * 0.25;
       m.position.set(b.x, 1.7 + bob, b.y); m.rotation.set(0.4, t * 1.5 + b.id, 0.3);
       m.userData.beam.position.set(b.x, 8, b.y);         // Lichtsäule in Item-Farbe: schon von weitem zu sehen
-      const dist = Math.hypot(b.x - camera.position.x, b.y - camera.position.z), sz = Math.max(2.4, dist * 0.085) * (1 + Math.sin(t * 5 + b.id) * 0.06);
+      const dist = Math.hypot(b.x - camera.position.x, b.y - camera.position.z), sz = (view && !world.arena ? Math.hypot(dist, camera.position.y) * 0.04 : Math.max(2.4, dist * 0.085)) * (1 + Math.sin(t * 5 + b.id) * 0.06);
       m.userData.sign.scale.set(sz, sz, 1); m.userData.sign.position.set(b.x, 3.2 + sz / 2 + bob, b.y);   // Symbol wächst mit Entfernung: früh lesbar
     }
     // Bananen
@@ -627,18 +647,19 @@ export function createRenderer3D(canvas, world, course) {
         if (!o) { const m = new THREE.Mesh(ballGeo, ballMat), sh = new THREE.Mesh(ballShadow, shadowMat), mk = textSprite('▼', { size: 64, color: '#ffeb3b', bg: null, h: 1.6 }); sh.rotation.x = -Math.PI / 2; m.castShadow = true; scene.add(m, sh, mk); o = { m, sh, mk, x: b.x, y: b.y }; ballMeshes.set(b.id, o); }
         const q = session.ballPos(b), dx = q.x - o.x, dz = q.y - o.y, d = Math.hypot(dx, dz);
         if (d > 0.001 && d < 8) { const ax = new THREE.Vector3(dz, 0, -dx).normalize(); o.m.rotateOnWorldAxis(ax, d / 1.3); }
-        o.x = q.x; o.y = q.y; o.m.position.set(q.x, 1.3, q.y); o.sh.position.set(q.x + 0.3, 0.05, q.y + 0.3);
+        o.x = q.x; o.y = q.y; const bs = view ? 1.8 : 1; o.m.scale.setScalar(bs); o.sh.scale.setScalar(bs); o.m.position.set(q.x, 1.3 * bs, q.y); o.sh.position.set(q.x + 0.3, 0.05, q.y + 0.3);
         { const d = camera.position.distanceTo(o.m.position), k = Math.max(1, d / 25); o.mk.visible = !view && !b.carrier; o.mk.scale.set(1.6 * k * o.mk.userData.w / 1.1, 1.6 * k, 1); o.mk.position.set(q.x, 3.4 + k * 0.8 + Math.sin(t * 5) * 0.3, q.y); }   // Ball-Markierung, von weitem sichtbar
       }
       for (const [id, o] of ballMeshes) if (!ids.has(id)) { scene.remove(o.m, o.sh, o.mk); ballMeshes.delete(id); } }
     // Fahrzeuge
-    const seen = new Set();
+    const seen = new Set(), dists = []; if (!view) for (const c of race.cars.values()) if (c !== me && !(c.flags & 128)) dists.push(Math.hypot(c.x - camera.position.x, c.y - camera.position.z)); dists.sort((a, b) => a - b); const lodAt = Math.min(L.lod, L.viele ? dists[L.viele] ?? 1e9 : 0);
     for (const c of race.cars.values()) {
       if ((c.flags & 128) || c.benched) continue;            // Staffel: wartende Teammitglieder sind nicht auf der Strecke
       const isMe = c === me; seen.add(c.id);
       const o = carObj(c, c === session.me);
       const hop = hopOf(c);                                   // Treffer: Auto hüpft (Rakete: hoch, Salto, Rauch), Banane: kleiner Hopser, Sprung: hoch ohne Drehung
       o.grp.position.set(c.x, hop ? Math.sin(Math.PI * hop.f) * (hop.big ? 3.6 : hop.jump ? 2.4 : 1.2) : 0, c.y); o.grp.rotation.y = -c.heading;
+      const vs = !view ? 1 : world.arena ? 1.8 : Math.max(1, Math.min(5, camera.position.distanceTo(o.grp.position) / 120)); if (o.grp.scale.x !== vs) o.grp.scale.setScalar(vs);   // Tafel: Fahrzeuge vergrößert, sonst sind sie aus der Höhe kaum zu sehen
       const stunned = c.stunT > 0 || (c.flags & 1); o.body.rotation.y = stunned ? t * 12 : 0;
       o.body.rotation.z = hop?.big ? hop.f * Math.PI * 2 : 0;
       if (hop?.big && hop.f < 0.45 && Math.random() < 0.6) puff(c.x + (Math.random() - 0.5) * 2, c.y + (Math.random() - 0.5) * 2);   // Rauchwolken beim Hochgeschleudert-Werden
@@ -648,9 +669,16 @@ export function createRenderer3D(canvas, world, course) {
       o.body.visible = !(isMe && cockpit); if (o.out) o.out.visible = !(isMe && cockpit);      // Ich-Perspektive: auch die Kontur ausblenden
       o.shield.visible = !!((c.flags & 8) || (isMe && c.ramT > 0)) && !(isMe && cockpit);
       o.star.visible = !!((c.flags & 16) || (isMe && c.starT > 0)) && !(isMe && cockpit); if (o.star.visible) o.star.material.color.setHSL((t * 0.9) % 1, 1, 0.55);
-      if (o.label) { const d = camera.position.distanceTo(o.grp.position); if (view) { o.label.visible = true; const k = Math.max(1, d / 30); o.label.scale.set(o.label.userData.w * k, 1.1 * k, 1); o.label.position.y = 3.3 * Math.min(k, 4); } else { o.label.visible = d < 70; const dm = me ? Math.hypot(c.x - me.x, c.y - me.y) : 99; o.label.material.opacity = dm < 9 ? 0.3 : 1; } }   // nah am eigenen Auto: blass, damit es nichts verdeckt
-      o.body.userData.lod?.(view ? L.lod < 20 : !isMe && camera.position.distanceTo(o.grp.position) > L.lod); animateVehicle(o.body, c.kind, t, (c.vx || 0) * Math.cos(c.heading) + (c.vy || 0) * Math.sin(c.heading));   // vorwärts +, rückwärts −
+      if (o.label) { const d = camera.position.distanceTo(o.grp.position); if (view) { o.label.visible = true; const k = Math.max(1, d / (vs > 1 ? 38 : 30)); o.label.scale.set(o.label.userData.w * k / vs, 1.1 * k / vs, 1); o.label.position.y = vs > 1 ? 2.3 * k / vs : 3.3 * Math.min(k, 4); } else { o.label.visible = d < 70; const dm = me ? Math.hypot(c.x - me.x, c.y - me.y) : 99; o.label.material.opacity = dm < 9 ? 0.3 : 1; } }   // nah am eigenen Auto: blass, damit es nichts verdeckt
+      o.body.userData.lod?.(view ? L.lod < 20 : !isMe && Math.hypot(c.x - camera.position.x, c.y - camera.position.z) >= lodAt); // Lenkung, Neigung und Reifenspuren aus der sichtbaren Bewegung ableiten (gilt so auch für die anderen Fahrer)
+      { const D = o.dyn ||= { h: c.heading, v: 0, w: 0, steer: 0, lat: 0, acc: 0 }, ch = Math.cos(c.heading), sh = Math.sin(c.heading), v = (c.vx || 0) * ch + (c.vy || 0) * sh, slip = -(c.vx || 0) * sh + (c.vy || 0) * ch, idt = 1 / Math.max(dt, 0.008), k = 1 - Math.exp(-dt * 8);
+        let dh = c.heading - D.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); D.w += (Math.max(-4, Math.min(4, dh * idt)) - D.w) * k; D.acc += (Math.max(-40, Math.min(40, (v - D.v) * idt)) - D.acc) * k; D.h = c.heading; D.v = v;
+        const st = c === session.me ? c.steer || 0 : Math.max(-1, Math.min(1, D.w * 0.8)); D.steer += (st - D.steer) * k; D.lat += (D.w * v - D.lat) * k;
+        if (!stunned && !hop) { const r = leanVehicle(o.body, c.kind, D); if (o.out) o.out.rotation.x = r; }
+        if (!view && !hop && ROLLS.has(c.kind) && (Math.abs(slip) > 3.2 || (D.acc < -20 && Math.abs(v) > 6)) && Math.hypot(c.x - me.x, c.y - me.y) < 60) skids.add(o, c, ch, sh); else o.sk = null; }
+      animateVehicle(o.body, c.kind, t, (c.vx || 0) * Math.cos(c.heading) + (c.vy || 0) * Math.sin(c.heading));   // vorwärts +, rückwärts −
     }
+    skids.flush();
     for (const [id, o] of cars) if (!seen.has(id)) { scene.remove(o.grp); cars.delete(id); }
     mine.visible = !view && !cockpit && !!me && me === session.me && (race?.phase === 'countdown' || (race?.time || 0) < 6);   // Ring und „DU“ nur am Start: danach stört nichts den Blick
     if (mine.visible) { mine.position.set(me.x, 0, me.y); const s = 1 + 0.08 * Math.sin(t * 5); mine.children[0].scale.set(s, s, 1); mine.children[1].position.y = 2.5 + Math.sin(t * 4) * 0.1; mine.children[1].visible = race?.phase === 'countdown'; }   // „DU“ nur im Countdown: verdeckt sonst Hindernisse direkt voraus
@@ -658,7 +686,15 @@ export function createRenderer3D(canvas, world, course) {
     for (const s of floatNames) { const d = camera.position.distanceTo(s.position), k = Math.max(1, Math.min(3, d / 60)); s.visible = d > 14 && d < 210 && !view; s.scale.set(s.userData.sx * k, s.userData.sy * k, 1); s.material.opacity = d < 30 ? 0.3 : 0.75; }
     if (schoolSign) { const d = camera.position.distanceTo(schoolSign.position), k = Math.max(1, Math.min(2.6, d / 120)); schoolSign.visible = d > 25 && d < 420; schoolSign.scale.set(44 * k, 11 * k, 1); schoolSign.material.opacity = d < 60 ? 0.35 : 1; }
 
-    updateFans(t, !view && race && race.phase !== 'lobby');
+    if (view) {                             // Tafel: Namen, die sich überdecken würden, ausblenden (bereits sichtbare haben Vorrang)
+      const da = [], list = [...cars.values()].filter(o => o.label && o.grp.visible).sort((a, b) => (b.namOk ? 1 : 0) - (a.namOk ? 1 : 0)); camera.updateMatrixWorld();
+      for (const o of list) {
+        o.label.getWorldPosition(v3); const dist = v3.distanceTo(camera.position), px = H / (2 * Math.tan(camera.fov * Math.PI / 360) * dist), w = o.label.scale.x * o.grp.scale.x * px, h = o.label.scale.y * o.grp.scale.x * px;
+        v3.project(camera); const x = (v3.x + 1) / 2 * W, y = (1 - v3.y) / 2 * H; o.namOk = !da.some(q => Math.abs(q.x - x) < (q.w + w) / 2 && Math.abs(q.y - y) < (q.h + h) * 0.45);
+        o.label.visible = o.namOk; if (o.namOk) da.push({ x, y, w, h });
+      }
+    }
+    updateFans(t, (!view || world.arena) && race && race.phase !== 'lobby');
     if (me?.drift && Math.random() < 0.6) puff(me.x - Math.cos(me.heading) * 2.1, me.y - Math.sin(me.heading) * 2.1);   // Reifenqualm beim Driften
     if (warmLvl !== Q.lvl) warmUp();
     gl.render(scene, camera);

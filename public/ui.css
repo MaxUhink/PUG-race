@@ -56,7 +56,7 @@
 
 #tv { position: fixed; inset: 0; z-index: 15; background: #8fbf7a; } #tv canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 #tvTop { position: absolute; left: 0; right: 0; top: 0; height: 46px; background: rgba(20,30,45,.86); color: #fff; display: flex; align-items: center; gap: 6px; padding: 0 14px; font-size: 20px; }
-#tvTop button { margin-left: auto; }
+#tvTop #tvInfo { margin-right: auto; }
 #tvList { position: absolute; right: 8px; top: 54px; bottom: 68px; width: min(21vw, 300px); overflow: hidden; background: rgba(20,30,45,.82); border-radius: 12px; padding: 6px 8px; color: #fff; display: flex; flex-direction: column; gap: 1px; }
 .tvrow { display: flex; align-items: center; gap: 6px; font-weight: 700; white-space: nowrap; min-height: 0; } .tvrow .dot { flex: none; width: 1em; height: 1em; border-radius: 50%; }
 .tvn { width: 1.7em; text-align: right; color: #ffd54f; } .tvname { flex: 1; overflow: hidden; text-overflow: ellipsis; } .tvl { color: #cfe0f5; }
@@ -90,3 +90,6 @@
 .pod3dwrap canvas { width: 100%; height: 100%; display: block; }
 .has3d .stage .block { display: none; }
 .has3d .stage { align-items: flex-start !important; height: auto !important; margin-top: 4px !important; }
+
+.kb .kpv.k3d { width: 100%; max-width: 112px; height: auto; aspect-ratio: 10 / 7; margin: -2px auto 0; }
+.kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }

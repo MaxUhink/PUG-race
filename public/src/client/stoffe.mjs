@@ -21,6 +21,12 @@ export function ground(name, { n = 0.8, rough = 0.95, color = '#ffffff', avg = 0
       { float a = texture2D(map, vMapUv * 0.083 + 0.37, 3.0).g, b = mix(uMac.x, texture2D(map, vMapUv.yx * 0.021 + 0.11, 4.0).g, 0.8); diffuseColor.rgb *= clamp(1.0 + (a + b - 2.0 * uMac.x) / uMac.x * uMac.y, 0.6, 1.5); }`);
   });
 }
+// Gemalte Fläche (Linien, Felder) mit der Körnung einer Oberfläche: map = Zeichnung, w x h Meter
+export function painted(map, w, h, name, avg, color = '#ffffff') {
+  const m = new THREE.MeshStandardMaterial({ map, roughness: 1, color }), d = tex(name + '_c');
+  return inject(m, 'gemalt', sh => { sh.uniforms.uD = { value: d }; sh.uniforms.uR = { value: new THREE.Vector3(w / 5, h / 5, avg) };
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uD; uniform vec3 uR;').replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= mix(1.0, clamp(texture2D(uD, vMapUv * uR.xy).g / uR.z, 0.3, 2.2), 0.55);'); });
+}
 // Hauswand: Farbe je Haus (Vertexfarbe) x Struktur; unten am Sockel und unter der Traufe etwas dunkler
 export function wall(name, n, tileH) {
   const m = new THREE.MeshStandardMaterial({ map: tex(name + '_c'), normalMap: tex(name + '_n'), normalScale: new THREE.Vector2(n, n), roughness: 0.92, vertexColors: true, side: THREE.DoubleSide });

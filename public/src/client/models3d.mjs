@@ -148,6 +148,16 @@ export function makeOutline(body, material) {
   return out;
 }
 
+// Fahrgefühl, nur Aussehen: Vorderräder lenken ein, Autos neigen sich nach außen, Zweiräder legen sich in die Kurve
+// d = { steer −1…1, lat Querbeschleunigung m/s², acc Längsbeschleunigung m/s² }; Rückgabe: Neigung für die Kontur
+export function leanVehicle(g, kind, d) {
+  if (!g.userData.blend) return 0;
+  const cl = (v, m) => Math.max(-m, Math.min(m, v)), two = kind === 'moto' || kind === 'scooter' || kind === 'bike', b = g.userData.chassis;
+  for (const w of g.userData.spin) if (w.front) w.h.rotation.y = -d.steer * (two ? 0.18 : 0.42);
+  if (two) { const r = cl(d.lat * 0.03, 0.42); g.rotation.x = r; return r; }
+  b.rotation.x = cl(-d.lat * 0.0042, 0.055); b.rotation.z = cl(d.acc * 0.0022, 0.028); return b.rotation.x;
+}
+
 // Kleine Bewegungen (Räder eigener Modelle, Beine, Schweif), nur Aussehen
 export function animateVehicle(g, kind, t, speed) {
   const blend = g.userData.blend;

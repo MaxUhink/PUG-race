@@ -53,7 +53,7 @@
 </div></div>
 <div id="tv" class="hidden">
   <canvas id="tvmap"></canvas><canvas id="tvmap3d" class="hidden"></canvas>
-  <div id="tvTop"><b id="tvTitle"></b><span id="tvInfo"></span><button id="fsBtn" class="btn small grey" title="Vollbild">⛶</button></div>
+  <div id="tvTop"><b id="tvTitle"></b><span id="tvInfo"></span><button id="tvDim" class="btn small grey" title="Zwischen 3D- und 2D-Ansicht wechseln">2D</button><button id="fsBtn" class="btn small grey" title="Vollbild">⛶</button></div>
   <div id="tvList"></div>
   <div id="tvQr"><img src="qr.svg" alt="QR-Code"><span>Mitfahren</span></div>
   <div id="tvCount" class="hidden"></div>
@@ -79,8 +79,9 @@ import { buildCourse } from './src/shared/course.mjs';
 import { courseConfig } from './src/shared/config.mjs';
 import { placeBoxes } from './src/shared/items.mjs';
 import { createRenderer } from './src/client/render.mjs';
-import { createRenderer3D, webglOK } from './src/client/render3d.mjs';
-const USE3D = webglOK();
+import { createRenderer3D, webglOK, tooSlow, setQuality } from './src/client/render3d.mjs';
+const W3D = webglOK(); let USE3D = W3D && localStorage.getItem('ur-tv2d') !== '1';
+function setTv(d3) { USE3D = d3 && W3D; try { localStorage.setItem('ur-tv2d', USE3D ? '0' : '1'); } catch {} setQuality('auto'); $('tvDim').textContent = USE3D ? '2D' : '3D'; const alt = tv; tv = null; const t = getTv(); if (t && alt) t.cars = alt.cars; }
 import { buildArena } from './src/shared/arena.mjs';
 const audio = createAudio();
 const $ = id => document.getElementById(id);
@@ -177,7 +178,7 @@ function getTv() {
   const st = lobby?.settings, id = st && tvKey(st), course = built.get(id);
   if (!course) return null;
   if (!tv || tv.id !== id) {
-    const r3 = USE3D, r = r3 ? createRenderer3D($('tvmap3d'), course.world, course) : createRenderer($('tvmap'), course.world, course);   // 3D-Tafel (ohne WebGL: 2D)
+    const r3 = USE3D, r = r3 ? (course.tv3 ||= createRenderer3D($('tvmap3d'), course.world, course)) : (course.tv2 ||= createRenderer($('tvmap'), course.world, course));   // 3D-Tafel (ohne WebGL: 2D)
     $('tvmap3d').classList.toggle('hidden', !r3); $('tvmap').classList.toggle('hidden', r3);
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (const sg of course.route.segs) for (const [x, y] of [[sg.ax, sg.ay], [sg.bx, sg.by]]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
@@ -236,10 +237,12 @@ function frame(ts) {
   const sess = { me: t.dummy, race: { cars: t.cars }, boxes: t.course.boxes, taken: new Set(liveM.bx || []), soon: new Set(liveM.bs || []), bananas: liveM.bn || [], rockets: liveM.rk || [], srk: liveM.srk || [], balls,
     ballPos: b => { const c = b.carrier && t.cars.get(b.carrier); return c ? { x: c.x + Math.cos(c.heading) * 2.9, y: c.y + Math.sin(c.heading) * 2.9 } : b; }, openSet: new Set((liveM.ob || []).map(o => o[0])), bumpT: performance.now() < bumpUntil ? 1 : 0 };
   t.r.render(sess, null, view);
+  if (USE3D && tooSlow()) setTv(false);         // Schul-PC ohne Grafikkarte: von selbst auf die flüssige 2D-Tafel
 }
 function hideTv() { tvOn = false; tvHidden = false; $('tv').classList.add('hidden'); if (authed) $('main').classList.remove('hidden'); if (!$('podium').classList.contains('hidden')) $('main').classList.add('hidden'); }
 $('tvShow').onclick = () => { tvHidden = false; if (liveM) tvState(liveM); };
 $('tvEnd').onclick = () => $('endBtn').onclick();
+$('tvDim').onclick = () => setTv(!USE3D); $('tvDim').textContent = USE3D ? '2D' : '3D'; $('tvDim').classList.toggle('hidden', !W3D);
 $('fsBtn').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.(); };
 document.querySelectorAll('.fxb').forEach(b => b.onclick = () => {
   net.send({ t: 'fx', k: b.dataset.fx }); if (b.dataset.fx === 'bump') bumpUntil = performance.now() + 3000; b.disabled = true; setTimeout(() => b.disabled = false, 6000);

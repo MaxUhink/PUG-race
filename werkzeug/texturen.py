@@ -12,7 +12,7 @@ def noise(n, beta=1.0, lo=1, hi=None, seed=0):          # periodisches Rauschen 
 def normal(h, s):                                        # Höhenbild -> Normalen (OpenGL-Richtung)
     dx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * s; dy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * s
     n = np.dstack([-dx, dy, np.ones_like(h)]); n /= np.linalg.norm(n, axis=2, keepdims=True); return n * 0.5 + 0.5
-def save(name, a, q=84):
+def save(name, a, q=72):
     a = np.clip(a * 255 + 0.5, 0, 255).astype(np.uint8); Image.fromarray(a).save(OUT + name + '.webp', quality=q, method=6)
 def col(h): return np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)]) / 255
 def mix(a, b, t): t = np.asarray(t)[..., None]; return a * (1 - t) + b * t
@@ -28,7 +28,7 @@ def asphalt():
     c += ((val > 0.965) * st * 0.12)[..., None] * np.array([1, .97, .9])                       # helle Splittkörner
     w = noise(n, 1.6, 2, 60, 9); w2 = noise(n, 1.6, 2, 60, 10); crack = np.exp(-(np.abs(w - 0.5) / 0.0035) ** 2) * (w2 > 0.62); crack = blur(crack, 0.7)
     c *= (1 - 0.45 * crack)[..., None]; h -= crack * 0.9
-    save('asphalt_c', c); save('asphalt_n', normal(blur(h, 0.6), 0.9), 80)
+    save('asphalt_c', c); save('asphalt_n', normal(blur(h, 0.6), 0.9), 70)
 
 def bricks(n, nx, ny, joint, seed, bond=0.5, rnd=0.0):   # Läuferverband: Kachel-Koordinaten, Nummer je Stein, Fugenabstand
     y, x = np.mgrid[0:n, 0:n].astype(np.float32); wob = (noise(n, 1, 4, 80, seed) - 0.5) * 3; wob2 = (noise(n, 1, 4, 80, seed + 1) - 0.5) * 3
@@ -41,17 +41,17 @@ def pflaster():
     c = mix(col('#8f6257'), col('#a87a69'), k); c = mix(c, col('#7e6a66'), (t > 0.72) * 0.8); c = mix(c, col('#b39282'), (t < 0.12) * 0.7)
     g = noise(n, 0.5, 40, seed=21); c = c * (0.82 + 0.36 * g)[..., None] * (0.9 + 0.2 * noise(n, 1.5, 1, 12, 22))[..., None]
     c = mix(col('#5e5852') * np.ones((n, n, 3)) * (0.8 + 0.4 * g)[..., None], c, m); h = m * (0.85 + 0.15 * k) + g * 0.12
-    save('pflaster_c', c); save('pflaster_n', normal(blur(h, 1.0), 3.0), 80)
+    save('pflaster_c', c); save('pflaster_n', normal(blur(h, 1.0), 3.0), 70)
 
 def klinker():
     n = 1024; m, i = bricks(n, 8, 26, 9, 30); r = np.random.default_rng(6); k = r.random(208)[i]; t = r.random(208)[i]; g = noise(n, 0.6, 30, seed=31)
     v = 0.70 + 0.24 * k - 0.22 * (t > 0.86) + 0.22 * (g - 0.5); c = v[..., None] * (np.array([1, .97, .95]) + (t - 0.5)[..., None] * np.array([.06, -.02, -.05]))
     c = mix(np.ones((n, n, 3)) * 0.80 * (0.85 + 0.3 * g)[..., None], c, m); h = m + g * 0.25
-    save('klinker_c', c); save('klinker_n', normal(blur(h, 1.0), 2.6), 80)
+    save('klinker_c', c); save('klinker_n', normal(blur(h, 1.0), 2.6), 70)
 
 def putz():
     n = 512; g = noise(n, 0.45, 20, seed=40); b = noise(n, 1.6, 1, 14, 41); c = np.repeat((0.90 + 0.10 * (g - 0.5) + 0.05 * (b - 0.5))[..., None], 3, 2)
-    save('putz_c', c); save('putz_n', normal(blur(g, 0.8), 2.2), 80)
+    save('putz_c', c); save('putz_n', normal(blur(g, 0.8), 2.2), 70)
 
 def dach():                                              # Dachpfannen: 8 x 6 Stück je Kachel, S-Welle, untere Kante überlappt
     n = 1024; nx, ny = 8, 6; y, x = np.mgrid[0:n, 0:n] / n; u = x * nx; v = y * ny; row = np.floor(v); fu = u % 1; fv = v % 1
@@ -59,7 +59,7 @@ def dach():                                              # Dachpfannen: 8 x 6 St
     ident = (row * nx + np.floor(u)).astype(int); r = np.random.default_rng(8); k = r.random(nx * ny)[ident]; g = noise(n, 0.7, 20, seed=50); b = noise(n, 1.6, 1, 16, 51)
     shade = 0.62 + 0.30 * wave; shade *= 1 - 0.5 * np.exp(-((1 - fv) / 0.03) ** 2) - 0.42 * np.exp(-(fv / 0.08) ** 2) - 0.35 * np.exp(-(((fu - 0.86)) / 0.02) ** 2)
     c = (shade * (0.86 + 0.22 * k) * (0.86 + 0.28 * g) * (0.88 + 0.24 * b))[..., None] * np.array([1, .985, .97])
-    save('dach_c', np.clip(c * 1.12, 0, 1)); save('dach_n', normal(blur(h + g * 0.05, 1.4), 7), 82)
+    save('dach_c', np.clip(c * 1.12, 0, 1)); save('dach_n', normal(blur(h + g * 0.05, 1.4), 7), 70)
 
 def leaf_path(g, s, kind):                               # Blatt, Stiel bei (0,0), Spitze nach oben (−y), Länge s
     g.new_path()
@@ -108,7 +108,7 @@ def hecke():
         for dx in (-n, 0, n):
             for dy in (-n, 0, n):
                 if -40 < x + dx < n + 40 and -40 < y + dy < n + 40: draw_leaf(g, x + dx, y + dy, a, s, c, 'oval', .8)
-    c = arr(sf)[..., :3]; save('hecke_c', c); save('hecke_n', normal(blur(c.mean(2), 1), 5), 80)
+    c = arr(sf)[..., :3]; save('hecke_c', c); save('hecke_n', normal(blur(c.mean(2), 1), 5), 70)
 
 def gras():
     n = 1024; sf, g = surf(n); g.set_source_rgb(*col('#476b2b')); g.paint(); r = np.random.default_rng(13); g.set_line_cap(cairo.LINE_CAP_ROUND); cl = noise(n, 1.4, 1, 20, 60); cols = [col(x) for x in ('#5d8a33', '#6f9d3c', '#82ad48', '#4e7a2d', '#93b45a')]
@@ -117,11 +117,11 @@ def gras():
         for dx in (0, -n if x > n / 2 else n):
             for dy in (0, -n if y > n / 2 else n):
                 if -20 < x + dx < n + 20 and -20 < y + dy < n + 20: g.move_to(x + dx, y + dy); g.line_to(x + dx + math.sin(a) * l, y + dy - math.cos(a) * l); g.stroke()
-    save('gras_c', arr(sf)[..., :3], 80)
+    save('gras_c', arr(sf)[..., :3], 70)
 
 def rinde():
     n = 512; a = noise(n, 1.3, 2, 40, 70); i = np.digitize(a, [.40, .52, .62]); pal = np.array([col('#6b5d49'), col('#8b7c62'), col('#a99c80'), col('#c4b99c')]); c = pal[i]; g = noise(n, .8, 10, seed=71)   # Platane: abblätternde Rinde
-    c = blur(c, 1.2) * (.8 + .4 * g)[..., None]; save('rinde_c', c); save('rinde_n', normal(blur(i / 3 + g * .3, 1.2), 3), 80)
+    c = blur(c, 1.2) * (.8 + .4 * g)[..., None]; save('rinde_c', c); save('rinde_n', normal(blur(i / 3 + g * .3, 1.2), 3), 70)
 
 def fenster():                                           # Atlas 4 x 2 Felder: 6 Fenster, 2 Türen.  Alphakanal = Glas (glänzend)
     F = 512; W, Hh = 4 * F, 2 * F; sf, g = surf(W, Hh); r = np.random.default_rng(14); mask = np.zeros((Hh, W), np.float32)
