@@ -9,7 +9,7 @@ import { applyLayout, startEdit, stopEdit } from './layout.mjs';
 import { zoom } from './zoom.mjs';
 import { TEAM_NAME, TEAM_COLOR } from '../shared/teams.mjs';
 import { createRenderer as create2D } from './render.mjs';
-import { createRenderer3D, webglOK, setQuality, getQuality, tooSlow } from './render3d.mjs';
+import { createRenderer3D, webglOK, setQuality, getQuality, istFein, tooSlow } from './render3d.mjs';
 import { loadModels } from './models3d.mjs';
 import { drawPreviews, freePreviews } from './vorschau.mjs';
 const USE3D = webglOK();
@@ -208,6 +208,7 @@ function arenaById(kind) {
   return state.courseCache.get(key);
 }
 // Übungsplatz in der Lobby (nur lokal)
+const bildrate = () => `<div style="font-size:12px;opacity:.85">${state.fps ? `${state.fps} Bilder/s · ${state.renderer?.is3d ? STUFE[getQuality()] + (istFein() ? ' +' : '') : '2D'}` : 'Messung läuft …'}</div>`;
 function startSandbox() {
   const course = arenaById('practice'); setupGame(course);
   const s = state.session = new PracticeSession(state.world, course, { color: localStorage.getItem('ur-color') || '#e53935', kind: localStorage.getItem('ur-kind') || 'auto', name: localStorage.getItem('ur-name') || '' });
@@ -299,7 +300,7 @@ function tickGame(dt) {
   const rl = s.relay, tn = rl ? `<span class="dot" style="display:inline-block;vertical-align:middle;background:${TEAM_COLOR[rl.k]}"></span> Team ${TEAM_NAME[rl.k]}` : '';
   const rank = rl ? `<div>Team-Platz ${s.rank} / ${s.total}<small>${tn} · Teil ${Math.min(rl.leg + 1, rl.K)} / ${rl.K}</small></div>` : s.rank ? `<div>Platz ${s.rank} / ${s.total}<small>${race.cars.size} Fahrer</small></div>` : '';
   const relayLine = !rl || car.finished ? '' : rl.bench ? `<div class="bal up">⏳ ${String(race.cars.get(rl.drv)?.name || '?').replace(/[<>&]/g, '')} fährt für euer Team. ${rl.next !== undefined ? `Du übernimmst Teil ${rl.next + 1} an Checkpoint ${rl.at === 0 ? 'Start/Ziel' : rl.at}.` : 'Dein Teil ist geschafft – feuere dein Team an!'}</div>` : `<div class="bal up">🏃 Du fährst Teil ${rl.leg + 1} von ${rl.K}</div>`;
-  setHTML($('hud'), rank +
+  setHTML($('hud'), rank + (solo ? bildrate() : '') +
     `<div>Runde ${car.finished ? race.laps : lapNow} / ${race.laps}<small>Checkpoint ${car.next === 0 ? course.gates.length : car.next} / ${course.gates.length}</small></div>` +
     `<div>Zeit ${fmt(car.finished ? car.finished.time : t)}<small>Beste Runde ${fmt(car.best)}</small></div>` +
     `<div>${Math.round(Math.abs(car.speed) * 3.6)} km/h<small>${['Straße', 'Gehweg: etwas langsamer', 'Grünstreifen: langsamer', '⚠ Wiese: sehr langsam'][car.surf ?? (car.onRoad ? 0 : 3)]}</small></div>` +
@@ -317,7 +318,7 @@ function arenaHud(s, car) {
       (s.ng > 0 ? `<div class="bal down">🔒 Tore zählen erst in ${s.ng} s</div>` : '') + (s.carry ? '<div class="bal up">⚽ Ball vor dir – Schuss!</div>' : ''));
     setText($('center'), race.phase === 'countdown' ? String(Math.ceil(race.countdown)) : (race.time < 0.9 ? 'ANSTOSS!' : ''));
   } else {
-    setHTML($('hud'), `<div>🏟️ Übungsplatz<small>${s.mode === 'sandbox' ? 'Nur du siehst das – üben, bis es losgeht' : 'Freies Fahren, Items ausprobieren'}</small></div>` + speed + `<div style="font-size:12px;opacity:.85">${state.fps ? `${state.fps} Bilder/s · ${state.renderer?.is3d ? STUFE[getQuality()] : '2D'}` : 'Messung läuft …'}</div>`);
+    setHTML($('hud'), `<div>🏟️ Übungsplatz<small>${s.mode === 'sandbox' ? 'Nur du siehst das – üben, bis es losgeht' : 'Freies Fahren, Items ausprobieren'}</small></div>` + speed + bildrate());
     setText($('center'), race.phase === 'countdown' ? String(Math.ceil(race.countdown)) : '');
   }
 }

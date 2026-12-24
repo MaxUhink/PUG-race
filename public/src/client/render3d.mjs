@@ -36,14 +36,15 @@ const LV = [
   { dpr: 1.35, far: 330, shadows: true, map: 1024, nah: 45, lod: 20, viele: 6, garten: true },
   { dpr: 1.0, far: 230, shadows: false, map: 0, nah: 0, lod: 12, viele: 3, garten: true },
   { dpr: 0.75, far: 150, shadows: false, map: 0, nah: 0, lod: 0, viele: 0, garten: false }];
-const Q = { lvl: 0, ema: 16, bad: 0, t: 0, fix: false, lahm: 0, zu: 0, probe: false, getestet: false };
+const Q = { lvl: 0, ema: 16, bad: 0, t: 0, fix: false, lahm: 0, zu: 0, probe: false, getestet: false, fein: false };      // fein: starke Geräte zeichnen auf „Hoch“ noch schärfer
 const heute = () => new Date().toDateString();
 const gebremst = () => { try { const [d, l] = (localStorage.getItem('ur-q4r') || '').split('|'); return d === heute() ? Math.min(3, +l || 0) : 0; } catch { return 0; } };      // Stufe, auf die heute im Rennen zurückgeschaltet wurde
 export function setQuality(v) {       // 'auto' oder 0…3
-  Q.fix = v !== 'auto' && v !== null && v !== undefined; Q.bad = 0; Q.ema = 16; Q.lahm = Q.zu = 0;
+  Q.fix = v !== 'auto' && v !== null && v !== undefined; Q.bad = 0; Q.ema = 16; Q.lahm = Q.zu = 0; Q.fein = false; Q.getestet = false;
   try { Q.lvl = Q.fix ? Math.min(3, Math.max(0, +v || 0)) : Math.min(3, Math.max(0, +localStorage.getItem('ur-q4') || 0)); } catch { Q.lvl = Q.fix ? +v || 0 : 0; }
 }
 export const getQuality = () => Q.lvl;
+export const istFein = () => Q.fein && Q.lvl === 0;
 export const tooSlow = () => Q.zu > 4000;      // auch auf der kleinsten Stufe unter ca. 11 Bilder/s: besser auf 2D wechseln
 try { setQuality(localStorage.getItem('ur-gfx') ?? 'auto'); } catch { setQuality('auto'); }
 function adapt() {
@@ -52,8 +53,9 @@ function adapt() {
   if (dt > 250) { if (++Q.lahm < 4 || dt > 6000) return; } else Q.lahm = 0;      // einzelne Pausen (Tabwechsel, Laden) zählen nicht, dauerhaft langsame Geräte schon
 
   Q.ema += (dt - Q.ema) * 0.08;
-  Q.bad = Q.ema > 25 ? Q.bad + dt : Math.max(0, Q.bad - dt * 0.5);
-  if (Q.bad > 1500 && Q.lvl < 3) { Q.lvl++; Q.bad = 0; Q.ema = 16; try { localStorage.setItem('ur-q4', Q.lvl); localStorage.setItem('ur-q4r', heute() + '|' + Q.lvl); } catch {} }
+  Q.bad = Q.ema > (Q.fein ? 19.5 : 25) ? Q.bad + dt : Math.max(0, Q.bad - dt * 0.5);
+  if (Q.bad > 1500 && Q.fein) { Q.fein = false; Q.bad = 0; Q.ema = 16; try { localStorage.setItem('ur-fein0', heute()); } catch {} }      // zuerst nur die Extra-Schärfe zurücknehmen
+  else if (Q.bad > 1500 && Q.lvl < 3) { Q.lvl++; Q.bad = 0; Q.ema = 16; try { localStorage.setItem('ur-q4', Q.lvl); localStorage.setItem('ur-q4r', heute() + '|' + Q.lvl); } catch {} }
   Q.zu = Q.lvl === 3 && Q.ema > 90 ? Q.zu + dt : 0;
 }
 
@@ -114,8 +116,9 @@ function buildArenaStatic(world) {
   // Banden mit Werbeband
   const bt = bannerTex(), wallMat = new THREE.MeshLambertMaterial({ color: '#3b4048' });
   for (const o of world.obstacles) {
-    const xs = o.pts.map(p => p[0]), ys = o.pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-    if (o.kind === 'wall') {
+    const xs = o.pts.map(p => p[0]), ys = o.pts.map(p => p[1]); let x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    if (o.kind === 'wall') {        // nur die 0,5 m starke Bande zum Platz hin zeichnen; dahinter Rasen (sonst schwarze Fläche, wenn die Kamera darüber steht)
+      if (x1 - x0 > y1 - y0) { if (y0 >= 0) y1 = Math.min(y1, y0 + 0.5); else y0 = Math.max(y0, y1 - 0.5); } else if (x0 >= 0) x1 = Math.min(x1, x0 + 0.5); else x0 = Math.max(x0, x1 - 0.5);
       const len = Math.max(x1 - x0, y1 - y0), tb = bt.clone(); tb.repeat.set(len / 16, 1); tb.needsUpdate = true;
       const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 1.2, y1 - y0), [wallMat, wallMat, wallMat, wallMat, new THREE.MeshLambertMaterial({ map: tb }), new THREE.MeshLambertMaterial({ map: tb })]);
       if (y1 - y0 > x1 - x0) { const tb2 = bt.clone(); tb2.repeat.set(len / 16, 1); tb2.needsUpdate = true; m.material = [new THREE.MeshLambertMaterial({ map: tb2 }), new THREE.MeshLambertMaterial({ map: tb2 }), wallMat, wallMat, wallMat, wallMat]; }
@@ -460,14 +463,19 @@ export function createRenderer3D(canvas, world, course) {
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; })();
   const ballGeo = new THREE.SphereGeometry(1.3, 20, 14), ballMat = new THREE.MeshLambertMaterial({ map: ballTex }), ballShadow = new THREE.CircleGeometry(1.3, 16), shadowMat = new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.3, depthWrite: false });
   const ballMeshes = new Map();
-  const shieldMat = new THREE.MeshBasicMaterial({ color: '#ffc107', transparent: true, opacity: 0.25, depthWrite: false });
-  const shieldGeo = new THREE.SphereGeometry(2.6, 16, 10);
+  // Schutzhülle: innen fast durchsichtig, am Rand leuchtend
+  const huelle = (farbe, kraft) => { const color = new THREE.Color(farbe), m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { c: { value: color }, k: { value: kraft } },
+    vertexShader: 'varying vec3 n; varying vec3 v; void main(){ vec4 p = modelViewMatrix * vec4(position, 1.0); n = normalize(normalMatrix * normal); v = normalize(-p.xyz); gl_Position = projectionMatrix * p; }',
+    fragmentShader: 'uniform vec3 c; uniform float k; varying vec3 n; varying vec3 v; void main(){ float r = pow(1.0 - abs(dot(normalize(n), normalize(v))), 2.2); gl_FragColor = vec4(c * (0.9 + r * 0.6), (0.07 + r * 0.85) * k); \n#include <colorspace_fragment>\n }' }); m.color = color; return m; };
+  const shieldMat = huelle('#ffc107', 0.9);
+  const shieldGeo = new THREE.SphereGeometry(2.6, 32, 20);
   const outlineMat = new THREE.MeshBasicMaterial({ color: '#00e5ff', side: THREE.BackSide, depthWrite: false });
-  const flameGeo = new THREE.ConeGeometry(0.45, 1.8, 10); flameGeo.rotateZ(Math.PI / 2);
-  const flameMat = new THREE.MeshBasicMaterial({ color: '#ff9800', transparent: true, opacity: 0.85 });
+  const weich = (r, g, b) => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const q = cv.getContext('2d'), v = q.createRadialGradient(32, 32, 0, 32, 32, 32); for (const [s, a] of [[0, 1], [0.35, 0.62], [0.7, 0.18], [1, 0]]) v.addColorStop(s, `rgba(${r},${g},${b},${a})`); q.fillStyle = v; q.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const glut = weich(255, 255, 255), flamme = ['#fff3c0', '#ffb02e', '#ff6a10', '#e8380a'].map(c => new THREE.SpriteMaterial({ map: glut, color: c, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));      // Boost: Feuerstrahl aus weichen Lichtpunkten
+  const machFlamme = () => { const f = new THREE.Group(); flamme.forEach((m, i) => { const s = new THREE.Sprite(m); s.position.x = -i * 0.62; s.scale.setScalar(1.25 - i * 0.2); f.add(s); }); return f; };
   // Rauch hinter Raketen
-  const puffGeo = new THREE.SphereGeometry(0.45, 8, 6), puffs = [];
-  const puff = (x, z) => { let p = puffs.find(q => !q.visible); if (!p) { if (puffs.length > 160) return; p = new THREE.Mesh(puffGeo, new THREE.MeshBasicMaterial({ color: '#dddddd', transparent: true, depthWrite: false })); puffs.push(p); scene.add(p); } p.visible = true; p.userData.age = 0; p.position.set(x, 1.0, z); };
+  const rauch = weich(232, 232, 230), puffs = [];
+  const puff = (x, z) => { let p = puffs.find(q => !q.visible); if (!p) { if (puffs.length > 160) return; p = new THREE.Sprite(new THREE.SpriteMaterial({ map: rauch, transparent: true, depthWrite: false })); puffs.push(p); scene.add(p); } p.visible = true; p.userData.age = 0; p.position.set(x + (Math.random() - 0.5) * 0.5, 0.6, z + (Math.random() - 0.5) * 0.5); };
   const mine = new THREE.Group(); {               // eigenes Fahrzeug: gelber Leuchtring + „DU“
     const ring = new THREE.Mesh(new THREE.RingGeometry(2.7, 3.0, 40), new THREE.MeshBasicMaterial({ color: '#ffeb3b', transparent: true, opacity: 0.7, depthWrite: false, side: THREE.DoubleSide }));
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.16; mine.add(ring);
@@ -483,14 +491,14 @@ export function createRenderer3D(canvas, world, course) {
     if (!o) {
       const grp = new THREE.Group(), body = makeVehicle(c.kind || 'auto', c.color || '#1e88e5'); grp.add(body);
       const shield = new THREE.Mesh(shieldGeo, shieldMat); shield.visible = false; shield.position.y = 1; grp.add(shield);
-      const star = new THREE.Mesh(shieldGeo, new THREE.MeshBasicMaterial({ color: '#ffd600', transparent: true, opacity: 0.35, depthWrite: false })); star.visible = false; star.position.y = 1; star.scale.setScalar(1.08); grp.add(star);
+      const star = new THREE.Mesh(shieldGeo, huelle('#ffd600', 1)); star.visible = false; star.position.y = 1; star.scale.setScalar(1.08); grp.add(star);
       let label = null; if (!mineCar && c.name) { label = textSprite(c.name, { size: 44, h: 0.7 }); label.position.y = 2.9; grp.add(label); }   // Namen der anderen kleiner
       let out = null;
       if (mineCar) {        // eigenes Auto: leuchtende Kontur (vergrößerte Rückseiten in Signalfarbe)
         out = makeOutline(body, outlineMat); grp.add(out);
         out.traverse(m => (m.renderOrder = 1)); body.traverse(m => (m.renderOrder = 2));       // erst die Kontur, dann das Auto darüber: nur der Umriss leuchtet, keine Linien im Auto
       }
-      const flame = new THREE.Mesh(flameGeo, flameMat); flame.position.set(-2.5, 0.6, 0); flame.visible = false; grp.add(flame);
+      const flame = machFlamme(); flame.position.set(-2.45, 0.55, 0); flame.visible = false; grp.add(flame);
       const stars = textSprite('💫', { size: 64, bg: null, h: 1.2 }); stars.position.y = 2.6; stars.visible = false; grp.add(stars);
       scene.add(grp); o = { grp, body, shield, star, label, key, name: c.name, flame, stars, out };
       cars.set(c.id, o);
@@ -518,7 +526,7 @@ export function createRenderer3D(canvas, world, course) {
   let lastT = performance.now(), W = 0, H = 0, pr = 0;
 
   function resize() {
-    const p = Math.min(devicePixelRatio || 1, LV[Q.lvl].dpr), w = breite(), h = hoehe();
+    const p = Math.min(devicePixelRatio || 1, istFein() ? 2.4 : LV[Q.lvl].dpr), w = breite(), h = hoehe();
     if (p !== pr || w !== W || h !== H) { pr = p; W = w; H = h; gl.setPixelRatio(p); gl.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
   }
 
@@ -648,7 +656,7 @@ export function createRenderer3D(canvas, world, course) {
       for (let i = bs.length; i < bananaPool.length; i++) bananaPool[i].visible = false; }
     // Raketen
     { const rs = session.rockets ? [...session.rockets, ...(session.srk || [])] : [];
-      for (const p of puffs) if (p.visible) { p.userData.age += dt; const a = p.userData.age; p.material.opacity = Math.max(0, 0.6 - a * 0.75); p.scale.setScalar(1 + a * 2.5); p.position.y += dt * 0.6; if (a > 0.8) p.visible = false; }
+      for (const p of puffs) if (p.visible) { p.userData.age += dt; const a = p.userData.age; p.material.opacity = 0.62 * Math.pow(Math.max(0, 1 - a / 1.1), 1.4); p.scale.setScalar(1.3 + a * 3.2); p.position.y += dt * 1.1; if (a > 1.1) p.visible = false; }
       rs.forEach(r => puff(r[0] - Math.cos(r[2]) * 1.2, r[1] - Math.sin(r[2]) * 1.2));
       rs.forEach((r, i) => { let m = rocketPool[i]; if (!m) { m = rocketPool[i] = new THREE.Mesh(rocketGeo, rocketMat); scene.add(m); } m.visible = true; m.position.set(r[0], 1.0, r[1]); m.rotation.y = -r[2]; });
       for (let i = rs.length; i < rocketPool.length; i++) rocketPool[i].visible = false; }
@@ -764,6 +772,7 @@ export function createRenderer3D(canvas, world, course) {
         if (!auto) break;
         const T = []; if (ms > 150) T.push(ms); else for (let i = 0; i < 9; i++) { T.push(bild(i)); await pause(); if (!weiter()) return null; }
         T.sort((a, b) => a - b); ms = T[T.length >> 1];
+        if (Q.lvl === 0 && ms <= 9) { try { Q.fein = localStorage.getItem('ur-fein0') !== heute(); } catch {} }
         if (ms <= 19 || Q.lvl === 3) break; Q.lvl++;
       }
       if (auto) { Q.getestet = true; try { localStorage.setItem('ur-q4', Q.lvl); } catch {} }
