@@ -8,7 +8,7 @@ import { applyLayout, startEdit, stopEdit } from './layout.mjs';
 import { zoom } from './zoom.mjs';
 import { TEAM_NAME, TEAM_COLOR } from '../shared/teams.mjs';
 import { createRenderer as create2D } from './render.mjs';
-import { createRenderer3D, webglOK, setQuality, tooSlow } from './render3d.mjs';
+import { createRenderer3D, webglOK, setQuality, getQuality, tooSlow } from './render3d.mjs';
 import { loadModels } from './models3d.mjs';
 import { drawPreviews, freePreviews } from './vorschau.mjs';
 const USE3D = webglOK();
@@ -25,6 +25,7 @@ import { showPodium, fmtTime as fmt } from './podium.mjs';
 import { createAudio } from './audio.mjs';
 import { KINDS, drawVehicle } from './vehicles.mjs';
 import { GREETINGS, MOTTOS } from './ustinov.mjs';
+import { createMessung } from './messung.mjs';
 import { ITEMS, placeBoxes } from '../shared/items.mjs';
 const audio = createAudio();
 
@@ -247,9 +248,11 @@ function setupGame(course) {
 }
 function startLoop() {
   if (state.running) return; state.running = true; state.last = performance.now();
+  const messen = createMessung(m => { if (state.net?.open) state.net.send(m); }, () => state.renderer?.is3d ? getQuality() : 4);
   requestAnimationFrame(function frame(now) {
     const dt = Math.min((now - state.last) / 1000, 0.1); state.last = now;
     if (state.session) tickGame(dt);
+    messen(now, state.session?.race.phase === 'running' && !state.session.me.finished);
     requestAnimationFrame(frame);
   });
 }
@@ -444,6 +447,7 @@ function startOnline() {
       $('joinErr').innerHTML = 'Der Spielserver ist nicht erreichbar (evtl. startet er gerade – kurz warten und Seite neu laden). <a href="?solo" style="color:#ffd54f">Alleine fahren</a>';
     }
   });
+  state.net = net;
   const sendJoin = () => net.send({ t: 'join', name: $('nameIn').value.trim() || 'Fahrer', color: myColor, kind: myKind, token, say: $('sayIn').value.trim() });
   $('joinBtn').addEventListener('click', () => { if (document.body.classList.contains('c-tilt')) askTiltPermission(); });
   $('joinBtn').onclick = () => {

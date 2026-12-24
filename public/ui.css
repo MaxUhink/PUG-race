@@ -93,3 +93,8 @@
 
 .kb .kpv.k3d { width: 100%; max-width: 112px; height: auto; aspect-ratio: 10 / 7; margin: -2px auto 0; }
 .kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+
+/* Messwerte der Geräte (Lehrkraft-Seite) */
+#perfBox { margin: 14px 0; } #perfBox summary { cursor: pointer; padding: 8px 0; font-size: 17px; }
+#perfList { overflow-x: auto; } .perf { width: 100%; border-collapse: collapse; font-size: 15px; } .perf th { text-align: left; font-weight: 600; opacity: .7; }
+.perf td, .perf th { padding: 5px 8px 5px 0; border-bottom: 1px solid rgba(255,255,255,.12); white-space: nowrap; } .perf small { opacity: .65; }

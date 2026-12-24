@@ -1,0 +1,3 @@
+Eigene Objekte aus Blender für die Schulwelt.
+Dateiname: <name>_<x>_<y>_<drehung>.glb   (mit _haus am Ende ersetzt es das Gebäude an dieser Stelle)
+Den fertigen Dateinamen erzeugt der Modell-Prüfer: /modell.html -> "Objekt für die Schulwelt" -> Stelle antippen.

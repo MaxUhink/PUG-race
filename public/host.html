@@ -44,6 +44,9 @@
     <button id="tvShow" class="btn grey">📺 Tafelansicht öffnen</button>
   </div>
   <h2>Spieler (<span id="cnt">0</span>)</h2><ul id="plist" class="plist"></ul>
+  <details id="perfBox" class="hidden"><summary><b>📊 Läuft es flüssig?</b> <span id="perfSum"></span></summary><div id="perfList"></div>
+    <p class="muted">Gemessen während der Fahrt. Ab etwa 30 Bildern pro Sekunde wirkt es flüssig. Die Werte werden nicht dauerhaft gespeichert.</p>
+    <button id="perfCopy" class="btn small grey">Liste kopieren (ohne Namen)</button></details>
   <div id="sayBox" class="hidden"><h2>💬 Siegersprüche (<span id="sayPend">0</span> warten auf Freigabe)</h2>
     <p class="muted">Nur freigegebene Sprüche erscheinen bei der Siegerehrung. Ein geänderter Spruch muss neu freigegeben werden.</p>
     <ul id="sayList" class="saylist"></ul><button id="sayAll" class="btn small grey">Alle freigeben</button></div>
@@ -79,6 +82,7 @@ import { buildCourse } from './src/shared/course.mjs';
 import { courseConfig } from './src/shared/config.mjs';
 import { placeBoxes } from './src/shared/items.mjs';
 import { createRenderer } from './src/client/render.mjs';
+import { STUFE } from './src/client/messung.mjs';
 import { createRenderer3D, webglOK, tooSlow, setQuality } from './src/client/render3d.mjs';
 const W3D = webglOK(); let USE3D = W3D && localStorage.getItem('ur-tv2d') !== '1';
 function setTv(d3) { USE3D = d3 && W3D; try { localStorage.setItem('ur-tv2d', USE3D ? '0' : '1'); } catch {} setQuality('auto'); $('tvDim').textContent = USE3D ? '2D' : '3D'; const alt = tv; tv = null; const t = getTv(); if (t && alt) t.cars = alt.cars; }
@@ -96,6 +100,7 @@ net = createNet(m => {
     case 'hostok': authed = true; sessionStorage.setItem('ur-hostpw', $('pw').value); $('login').classList.add('hidden'); if (!tvOn) $('main').classList.remove('hidden');   // Neu verbunden mitten im Rennen: Tafelansicht nicht verdecken
       $('course').innerHTML = m.courses.map(c => `<option value="${c.id}">${esc(c.label)}</option>`).join(''); break;
     case 'lobby': lobby = m; draw(); prepare(); if (m.phase === 'lobby' || m.phase === 'finished') hideTv(); break;
+    case 'perf': drawPerf(m.list); break;
     case 's': drawLive(m); tvState(m); break;
     case 'results': hideTv(); pod?.stop(); audio.stopMusic(); if (m.soccer || m.list?.some(e => e.finished)) audio.playMusic();
       try { pod = showPodium($('podium'), m, null, '<button id="backBtn" class="btn grey">Neue Runde – zurück zur Lobby</button>', () => audio.reveal()); } catch (e) { console.error(e); }
@@ -105,6 +110,18 @@ net = createNet(m => {
   }
 }, st => { if (st === 'open' && $('pw').value && sessionStorage.getItem('ur-hostpw')) login(); if (st === 'failed') $('loginErr').textContent = 'Server nicht erreichbar.'; });
 $('loginBtn').onclick = login; $('pw').onkeydown = e => { if (e.key === 'Enter') login(); };
+let perf = [];
+const ampel = e => e.f >= 28 ? '🟢' : e.f >= 18 ? '🟡' : '🔴', groesse = e => e.w ? ` ${e.w}×${e.h}` : '';
+function drawPerf(l) {
+  perf = [...l].sort((a, b) => a.f - b.f); $('perfBox').classList.toggle('hidden', !perf.length);
+  const n = c => perf.filter(e => ampel(e) === c).length; $('perfSum').textContent = ['🟢', '🟡', '🔴'].filter(c => n(c)).map(c => c + ' ' + n(c)).join('  ');
+  $('perfList').innerHTML = '<table class="perf"><tr><th></th><th>Name</th><th>Gerät</th><th>Grafik</th><th>Bilder/s</th><th>Ruckler</th></tr>' + perf.map(e => `<tr><td>${ampel(e)}</td><td>${esc(e.name)}</td><td>${esc(e.d)}<small>${groesse(e)}</small></td><td>${STUFE[e.q]}</td><td>${e.f}<small> (min. ${e.min})</small></td><td>${e.r}</td></tr>`).join('') + '</table>';
+}
+$('perfCopy').onclick = async () => {
+  const t = 'Ustinov-Rennen, Messung ' + new Date().toLocaleString('de-DE') + '\n' + perf.map(e => `${e.d}${groesse(e)} | ${STUFE[e.q]} | ${e.f} Bilder/s (min. ${e.min}) | ${e.r} Ruckler`).join('\n');
+  try { await navigator.clipboard.writeText(t); $('perfCopy').textContent = '✓ kopiert'; } catch { prompt('Text markieren und kopieren:', t); }
+  setTimeout(() => ($('perfCopy').textContent = 'Liste kopieren (ohne Namen)'), 2500);
+};
 function draw() {
   const m = lobby, inLobby = m.phase === 'lobby', soccer = m.settings.mode === 'soccer', teams = soccer || (m.settings.mode === 'race' && (!!m.settings.teamRace || !!m.settings.relay)), TK = (m.teams || []).map(t => t.k), TC = Object.fromEntries((m.teams || []).map(t => [t.k, t]));
   $('cnt').textContent = m.players.length;

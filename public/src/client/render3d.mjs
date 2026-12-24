@@ -79,7 +79,7 @@ function buildArenaStatic(world) {
   const A = world.arena; if (ARENA_ST.has(A.kind)) return ARENA_ST.get(A.kind);
   const grp = new THREE.Group(), hl = A.L / 2, hw = A.W / 2, PX = 8;
   // Umgebung: Rasen
-  const grd = new THREE.Mesh(new THREE.PlaneGeometry(A.L + 400, A.W + 400), ground('gras', { normal: false, avg: 0.22, macro: 0.5, color: '#b7bf9c' })); { const uv = grd.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (A.L + 400) / 7, uv.getY(i) * (A.W + 400) / 7); } grd.rotation.x = -Math.PI / 2; grd.position.y = -0.02; grd.receiveShadow = true; grp.add(grd);
+  const grd = new THREE.Mesh(new THREE.PlaneGeometry(A.L + 1400, A.W + 1400), ground('gras', { normal: false, avg: 0.22, macro: 0.5, color: '#b7bf9c' })); { const uv = grd.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (A.L + 1400) / 7, uv.getY(i) * (A.W + 1400) / 7); } grd.rotation.x = -Math.PI / 2; grd.position.y = -0.02; grd.receiveShadow = true; grp.add(grd);
   // Spielfläche als gemalte Textur (Streifen, Linien, Logo)
   const fw = A.L + (A.goalD || 0) * 2 + 8, fh = A.W + 8, cv = document.createElement('canvas'); cv.width = Math.min(2048, fw * PX); cv.height = Math.round(cv.width * fh / fw); const g = cv.getContext('2d'), k = cv.width / fw;
   g.setTransform(k, 0, 0, k, cv.width / 2, cv.height / 2);

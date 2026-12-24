@@ -12,6 +12,7 @@ import { Soccer, TEAM_COLOR, TEAM_NAME, TEAM_KEYS } from './soccer.mjs';
 import { Relay, relayAutoSize, relayTeamCount, RELAY_SIZES } from './relay.mjs';
 const MODES = ['race', 'soccer', 'practice'], TEAM_MODES = ['zufall', 'wahl', 'lehrer'];
 import { ITEM, ITEMS, placeBoxes, DENSITY, rollRandom, catchupCount } from '../public/src/shared/items.mjs';
+const GERAETE = ['iPad', 'iPhone', 'Android-Handy', 'Android-Tablet', 'Chromebook', 'Windows-PC', 'Mac'];
 const LEVELS = Object.keys(DENSITY);    // wenig | mittel | viel
 
 // Ausgleich (ab 15 s Rennzeit): die letzten ~20 % der noch fahrenden Spieler +30 % Tempo, die ersten drei (höchstens die Hälfte) −10 %
@@ -43,7 +44,7 @@ export class Room {
     this.hosts = new Set();        // Verbindungen der Lehrkraft
     this.settings = { course: 'lang', laps: 3, grid: false, obstacles: 'mittel', items: 'mittel', mode: 'race', teamMode: 'zufall', teamRace: false, endType: 'zeit', endValue: 3, speed: 100, collide: true, relay: false, relaySize: 'auto' };
     this.soccer = new Soccer(this); this.relay = new Relay(this); this.relayOn = false; this.dummies = []; this.swaps = new Map();   // grid: Startaufstellung nach dem letzten Rennen (Führende hinten)
-    this.totals = new Map(); this.teamTotals = { r: 0, b: 0 }; this.teamRaces = 0; this.raceTeams = false;       // Gesamtwertung: token -> {name, color, kind, points, races, wins}
+    this.totals = new Map(); this.perf = new Map(); this.perfT = null; this.teamTotals = { r: 0, b: 0 }; this.teamRaces = 0; this.raceTeams = false;       // Gesamtwertung: token -> {name, color, kind, points, races, wins}
     this.lastOrder = [];           // Tokens in der Reihenfolge des letzten Rennens
     this.phase = 'lobby';          // lobby | countdown | running | finished
     this.fails = []; this.lockUntil = 0;
@@ -100,6 +101,7 @@ export class Room {
       case 'host': return this.onHost(conn, m);
       case 'p': return this.onPos(conn, m);
       case 'profile': return this.onProfile(conn, m);
+      case 'perf': return this.onPerf(conn.player, m);
       case 'use': return this.useItem(conn.player);
       case 'jmp': return this.jump(conn.player);
       case 'bh': return this.barrierHit(conn.player, m.i);
@@ -192,7 +194,7 @@ export class Room {
     }
     this.hosts.add(conn);
     conn.send({ t: 'hostok', courses: COURSES.map(c => ({ id: c.id, label: c.label })), colors: COLORS });
-    conn.send(this.lobbyMsg(true)); if (this.results) conn.send(this.results);
+    conn.send(this.lobbyMsg(true)); if (this.perf.size) conn.send(this.perfMsg()); if (this.results) conn.send(this.results);
   }
 
   // ---- Befehle der Lehrkraft ----
@@ -589,6 +591,17 @@ export class Room {
       .sort((a, b) => b.points - a.points || b.wins - a.wins || a.name.localeCompare(b.name));
   }
   raceCountTotal() { let n = 0; for (const t of this.totals.values()) n = Math.max(n, t.races); return n; }
+
+  // ---- Messwerte der Geräte (nur für die Lehrkraft, nur im Arbeitsspeicher) ----
+  onPerf(p, m) {
+    const now = Date.now(); if (!p || now - (p.perfAt || 0) < 3000) return; p.perfAt = now;
+    const z = (v, a, b) => Math.max(a, Math.min(b, Math.round(Number(v) || 0))), d = GERAETE.includes(m.d) ? m.d : 'anderes Gerät';
+    const e = { id: p.id, name: p.name, d, w: z(m.w, 0, 9999), h: z(m.h, 0, 9999), q: z(m.q, 0, 4), f: z(m.f, 0, 240), r: z(m.r, 0, 999) }, alt = this.perf.get(p.id);
+    e.min = Math.min(e.f, alt && alt.q === e.q ? alt.min : 999);           // schlechtester Wert auf der jetzigen Grafikstufe
+    this.perf.delete(p.id); this.perf.set(p.id, e); if (this.perf.size > 60) this.perf.delete(this.perf.keys().next().value);
+    if (!this.perfT) { this.perfT = setTimeout(() => { this.perfT = null; for (const h of this.hosts) h.send(this.perfMsg()); }, 1500); this.perfT.unref?.(); }
+  }
+  perfMsg() { return { t: 'perf', list: [...this.perf.values()] }; }
 
   // ---- Nachrichten ----
   lobbyMsg(forHost = false) {

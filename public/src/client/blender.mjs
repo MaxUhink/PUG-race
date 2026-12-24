@@ -9,7 +9,7 @@ export const LIMITS = { bytes: 3e6, tris: 20000, goodTris: 8000, goodBytes: 5e5,
 const LACK = /^(body|lack|karosserie|farbe|paint)(?![a-z])/i;                       // Material in Spielerfarbe
 const ROLES = [['wheel', /^(rad|reifen|wheel|tire)(?![a-z])/i], ['leg', /^(bein|leg)(?![a-z])/i], ['tail', /^(schweif|schwanz|tail)(?![a-z])/i]];   // Objekte, die sich bewegen
 
-const plain = src => {                       // Material mit Spiegelung des Himmels (Umgebungslicht kommt aus stoffe.mjs)
+export const plain = src => {                       // Material mit Spiegelung des Himmels (Umgebungslicht kommt aus stoffe.mjs)
   const m = new THREE.MeshStandardMaterial({ color: src.color || '#cccccc', map: src.map || null, side: src.side, transparent: src.transparent, opacity: src.opacity, alphaTest: src.alphaTest || 0, vertexColors: !!src.vertexColors, roughness: src.roughness ?? 0.6, metalness: Math.min(0.7, src.metalness ?? 0) });
   if (src.emissive) { m.emissive.copy(src.emissive).multiplyScalar(Math.min(1, src.emissiveIntensity ?? 1)); m.emissiveMap = src.emissiveMap || null; }
   if (/^(glas|glass)/i.test(src.name || '')) { m.metalness = 0.35; m.roughness = Math.min(m.roughness, 0.1); m.envMapIntensity = 1.5; }
@@ -17,7 +17,7 @@ const plain = src => {                       // Material mit Spiegelung des Himm
 };
 
 // Ein Mesh mit seiner Lage im Raum fest verrechnen; nur die Daten behalten, die gebraucht werden
-function bake(mesh, mat) {
+export function bake(mesh, mat) {
   const g0 = mesh.geometry, g = new THREE.BufferGeometry(), n = g0.attributes.position.count;
   const copy = (name, size) => { const a = g0.attributes[name], out = new Float32Array(n * size); if (a) for (let i = 0; i < n; i++) for (let k = 0; k < size; k++) out[i * size + k] = k < a.itemSize ? a.getComponent(i, k) : 1; return new THREE.BufferAttribute(out, size); };
   g.setAttribute('position', copy('position', 3)); g.setAttribute('uv', copy('uv', 2));
@@ -101,10 +101,11 @@ export function prepareModel(scene, target) {
   return { make, outline, info: { tris, meshes: parts.reduce((a, p) => a + p.meshes.length, 0), materials: [...mats.values()].map(m => m.name || '(ohne Namen)'), lack: lack.map(m => m.name), wheels, legs: parts.filter(p => p.role === 'leg').length, tail: parts.some(p => p.role === 'tail'), raw, size: fin, turned, texMax, warn } };
 }
 
-export async function parseModel(buffer, target) {
+export async function readGlb(buffer) {
   if (buffer.byteLength > LIMITS.bytes) throw new Error(`Die Datei ist zu groß: ${(buffer.byteLength / 1e6).toFixed(1)} MB (höchstens ${LIMITS.bytes / 1e6} MB).`);
   if (buffer.byteLength < 20 || new DataView(buffer).getUint32(0, true) !== 0x46546c67) throw new Error('Das ist keine .glb-Datei. In Blender beim Export das Format „glTF Binary (.glb)“ wählen.');
   let gltf; try { gltf = await new GLTFLoader().parseAsync(buffer, ''); }
   catch (e) { throw new Error(/draco|meshopt|ktx/i.test(e?.message || '') ? 'Die Datei ist komprimiert. In Blender beim Export „Komprimierung“ ausschalten.' : 'Die Datei lässt sich nicht lesen (' + (e?.message || e) + ').'); }
-  return prepareModel(gltf.scene, target);
+  return gltf.scene;
 }
+export async function parseModel(buffer, target) { return prepareModel(await readGlb(buffer), target); }

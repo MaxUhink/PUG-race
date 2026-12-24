@@ -1,6 +1,7 @@
 // Statische 3D-Welt der Strecke: Boden, Straßen mit Bordstein, Häuser mit Fenstern, Dächern und Türen, Grün.
 // Welt-x -> 3D-x, Welt-y -> 3D-z, oben = 3D-y. Einmal pro Karte gebaut, von allen Strecken geteilt.
 import * as THREE from 'three';
+import { objektListe, ladeObjekte } from './objekte.mjs';
 import { buildScenery } from './scenery.mjs';
 import { footOnRoad } from '../shared/world.mjs';
 import { ground, painted, wall, roof, windows } from './stoffe.mjs';
@@ -112,15 +113,20 @@ function houseBuilder(world, grp) {
   const quad = (bk, a, b, c, d, col, uv) => { bk.tri(a, b, c, col); bk.tri(a, c, d, col); if (uv) bk.uv.push(...uv[0], ...uv[1], ...uv[2], ...uv[0], ...uv[2], ...uv[3]); };
   function normalOf(P) { N.set(0, 0, 0); for (let i = 0; i < P.length; i++) { const a = P[i], c = P[(i + 1) % P.length]; N.x += (a[1] - c[1]) * (a[2] + c[2]); N.y += (a[2] - c[2]) * (a[0] + c[0]); N.z += (a[0] - c[0]) * (a[1] + c[1]); } if (N.lengthSq() < 1e-9) return false; N.normalize(); return true; }
   const tri = f2 => { try { return THREE.ShapeUtils.triangulateShape(f2, []); } catch { return []; } };
+  // Dreieck so herum ablegen, dass es nach außen (nx, ny, nz) zeigt: sonst wirft die Fläche Schatten auf sich selbst (Streifen)
+  const triOut = (bk, P, a, c, d, col, nx, ny, nz) => {
+    const A = P[a], C = P[c], D = P[d], x1 = C[0] - A[0], y1 = C[1] - A[1], z1 = C[2] - A[2], x2 = D[0] - A[0], y2 = D[1] - A[1], z2 = D[2] - A[2];
+    if ((y1 * z2 - z1 * y2) * nx + (z1 * x2 - x1 * z2) * ny + (x1 * y2 - y1 * x2) * nz < 0) [c, d] = [d, c];
+    bk.tri(P[a], P[c], P[d], col); return [a, c, d];
+  };
   // b = { rings, wallC, roofC, kind, typ, h, door, win }   P = [[x, Höhe, y], ...]
   function addWall(ck, P, b) {
     if (!normalOf(P) || Math.abs(N.y) > 0.5) return;
     U.crossVectors(UP, N).normalize(); const f2 = P.map(p => new THREE.Vector2(p[0] * U.x + p[2] * U.z, p[1])), T = b.kind === 'brick' ? T_BRICK : T_PLASTER, bk = ck[b.kind];
-    for (const [a, c, d] of tri(f2)) { bk.tri(P[a], P[c], P[d], b.wallC); for (const k of [a, c, d]) bk.uv.push(f2[k].x / T, P[k][1] / T); }
-    if (b.win === undefined) return;
     let u0 = 1e9, u1 = -1e9, h1 = -1e9, h0 = 1e9; for (const p of f2) { u0 = Math.min(u0, p.x); u1 = Math.max(u1, p.x); h1 = Math.max(h1, p.y); h0 = Math.min(h0, p.y); }
-    const L = u1 - u0; if (L < 2.2 || h1 - h0 < 2.2) return;
     const A = P[0], a0 = f2[0].x, poly = f2.map(p => [p.x, p.y]); let nx = N.x, nz = N.z; { const m = (u0 + u1) / 2 - a0, x = A[0] + U.x * m, z = A[2] + U.z * m; if (b.rings.some(r => inPoly(x + nx * 0.4, z + nz * 0.4, r))) { nx = -nx; nz = -nz; } }
+    for (const [a, c, d] of tri(f2)) for (const k of triOut(bk, P, a, c, d, b.wallC, nx, 0, nz)) bk.uv.push(f2[k].x / T, P[k][1] / T);
+    const L = u1 - u0; if (b.win === undefined || L < 2.2 || h1 - h0 < 2.2) return;
     const flip = nx * N.x + nz * N.z < 0, at = (u, h, o) => [A[0] + U.x * (u - a0) + nx * o, h, A[2] + U.z * (u - a0) + nz * o];
     const inside = (a, c, d, e) => [[a, d], [c, d], [a, e], [c, e]].every(q => inPoly(q[0], q[1], poly));
     const pane = (ua, ub, ha, hb, cell, o = 0.05) => {
@@ -140,10 +146,10 @@ function houseBuilder(world, grp) {
   }
   function addRoof(ck, P, b) {
     if (!normalOf(P)) return; if (N.y < 0) { P.reverse(); N.negate(); }
-    const f2 = P.map(p => new THREE.Vector2(p[0], p[2])), T = tri(f2); if (N.y > 0.985) { for (const [a, c, d] of T) { ck.flat.tri(P[a], P[c], P[d], b.roofC); for (const k of [a, c, d]) ck.flat.uv.push(P[k][0] / 4, P[k][2] / 4); } return; }
+    const f2 = P.map(p => new THREE.Vector2(p[0], p[2])), T = tri(f2); if (N.y > 0.985) { for (const [a, c, d] of T) for (const k of triOut(ck.flat, P, a, c, d, b.roofC, 0, 1, 0)) ck.flat.uv.push(P[k][0] / 4, P[k][2] / 4); return; }
     U.crossVectors(UP, N).normalize(); V.crossVectors(N, U);                                 // U waagerecht, V die Schräge hinauf
     const uvOf = p => [(p[0] * U.x + p[2] * U.z) / T_ROOF, (p[0] * V.x + p[1] * V.y + p[2] * V.z) / T_ROOF];
-    for (const [a, c, d] of T) { ck.roof.tri(P[a], P[c], P[d], b.roofC); for (const k of [a, c, d]) ck.roof.uv.push(...uvOf(P[k])); }
+    for (const [a, c, d] of T) for (const k of triOut(ck.roof, P, a, c, d, b.roofC, N.x, N.y, N.z)) ck.roof.uv.push(...uvOf(P[k]));
     let lo = 1e9, hi = -1e9; for (const p of P) { lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]); }
     if (hi - lo < 0.8) return;
     for (let i = 0; i < P.length; i++) {                                                         // Traufe: Dachüberstand mit Rinne
@@ -190,6 +196,7 @@ function buildLod2(world, HB) {
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, zmax = 0;
     for (const f of b.f) for (let i = 1; i < f.length; i += 3) { const x = f[i] * s, y = f[i + 1] * s; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); zmax = Math.max(zmax, f[i + 2] * s); }
     if (rings.length) { const fi = feet.push(rings) - 1; for (let i = Math.floor(x0 / G); i <= Math.floor(x1 / G); i++) for (let j = Math.floor(y0 / G); j <= Math.floor(y1 / G); j++) { const k = key(i, j); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(fi); } }
+    if (rings.some(r => world.ersetzt(r))) continue;
     const h = hash(Math.round(x0 * 7), Math.round(y0 * 7)), cxb = (x0 + x1) / 2, cyb = (y0 + y1) / 2;
     const sc = schoolC.find(q => rings.some(r => inPoly(q.c[0], q.c[1], r))) || (world.mainSchool?.type === 'school' && inPoly(cxb, cyb, world.mainSchool.pts) ? { main: true } : null);   // alles auf dem Schulgelände = Schulgebäude
     const fac = streetOf(cxb, cyb), brickShare = Number.isFinite(fac?.klinker) ? fac.klinker : 0.3, small = zmax < 3.6;
@@ -304,9 +311,10 @@ export function buildStatic(world) {
   flat(asph, ground('asphalt', { n: 0.7, avg: 0.10, macro: 0.35, rough: 0.88, color: '#ffffff' }), 4.5); flat(lines, new THREE.MeshStandardMaterial({ color: '#f1f0ea', roughness: 0.7 }), 0);
   kerbs(world, grp);
 
+  const OBJ = objektListe(world.map.objekte).ok, ERSATZ = OBJ.filter(o => o.haus), weg = []; world.ersetzt = r => { const o = ERSATZ.find(q => inPoly(q.x, q.y, r)); if (o) weg.push([o, r]); return !!o; };      // eigenes Gebäude steht dort: das alte weglassen
   const HB = houseBuilder(world, grp), covered = world.map.b3d?.b?.length ? buildLod2(world, HB) : null; let neubau = null;
   for (const b of world.buildings) {                              // OSM-Gebäude ohne echtes 3D-Modell: Wände hochziehen, Sattel- oder Flachdach
-    const pts = b.pts; if (pts.length < 3 || (covered && covered(pts))) continue;
+    const pts = b.pts; if (pts.length < 3 || (covered && covered(pts)) || world.ersetzt(pts)) continue;
     let ar = 0, cxb = 0, czb = 0; for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; ar += p[0] * q[1] - q[0] * p[1]; cxb += p[0]; czb += p[1]; }
     ar = Math.abs(ar) / 2; cxb /= pts.length; czb /= pts.length;
     const typ = b.tags?.building || 'yes', h0 = hash(Math.round(cxb * 3), Math.round(czb * 3)), levels = parseFloat(b.tags?.['building:levels']), neu = b.id === NEUBAU_ID; if (neu) neubau = b;
@@ -324,6 +332,10 @@ export function buildStatic(world) {
     HB.addRoof(ck, [P(u0, v0, H), P(u1, v0, H), r1, r0], S); HB.addRoof(ck, [P(u0, v1, H), r0, r1, P(u1, v1, H)], S); S.win = undefined; HB.addWall(ck, [P(u0, v0, H), P(u0, v1, H), r0], S); HB.addWall(ck, [P(u1, v0, H), r1, P(u1, v1, H)], S); HB.chimney(ck, S);
   }
   HB.finish();
+  ladeObjekte(OBJ, grp, (o, e) => {                      // Datei kaputt: schlichter Klotz statt unsichtbarer Wand
+    console.warn('Objekt', o.datei, e.message);
+    for (const [q, r] of weg) if (q === o) { const s = new THREE.Shape(r.map(p => new THREE.Vector2(p[0], -p[1]))), m = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: 8, bevelEnabled: false }), new THREE.MeshStandardMaterial({ color: '#d8d2c6', roughness: 0.9 })); m.rotation.x = -Math.PI / 2; m.castShadow = m.receiveShadow = true; m.updateMatrixWorld(true); grp.add(m); }
+  });
   if (neubau) addNeubauFront(world, grp, neubau.pts);      // Neubau an der Falkenstraße (2026, Foto der AG): Vordach mit Schriftzug, PUG-Logo
   if (world.mainSchoolCenter) {                                    // Schullogo groß auf dem Schulhof
     const img = new Image(); img.src = 'assets/pug-logo.png';

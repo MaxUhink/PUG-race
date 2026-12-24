@@ -2,6 +2,7 @@
 //   Start:  npm start         -> http://localhost:8080  (Spieler)   http://localhost:8080/host.html  (Lehrkraft)
 //   Passwort der Lehrkraft:  Umgebungsvariable HOST_PASSWORD (sonst wird beim Start ein zufälliges ausgegeben)
 import http from 'node:http';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import path from 'node:path';
@@ -33,6 +34,12 @@ const server = http.createServer((req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }); res.end(JSON.stringify(out));
     });
   }
+  if (p === '/objekte.json') {               // eigene Gegenstände/Gebäude: public/models/objekte/<name>_<x>_<y>_<drehung>[_haus].glb
+    return fs.readdir(path.join(ROOT, 'models', 'objekte'), (e, l) => {
+      const out = []; for (const f of (l || []).filter(n => /\.glb$/i.test(n)).sort().slice(0, 40)) { try { out.push({ datei: f, bytes: fs.statSync(path.join(ROOT, 'models', 'objekte', f)).size }); } catch { /* egal */ } }
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }); res.end(JSON.stringify(out));
+    });
+  }
   if (p === '/qr.svg') {                     // QR-Code zur Spieleradresse (für Tafel und Lobby)
     const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost').replace(/[^\w.:-]/g, '');
     const proto = String(req.headers['x-forwarded-proto'] || 'http').split(',')[0] === 'https' ? 'https' : 'http';
@@ -46,7 +53,8 @@ const server = http.createServer((req, res) => {
   if (!file.startsWith(ROOT + path.sep)) { res.writeHead(403); return res.end(); }
   fs.stat(file, (err, st) => {
     if (err || !st.isFile()) { res.writeHead(404); return res.end('Nicht gefunden'); }
-    const type = MIME[path.extname(file)] || 'application/octet-stream', etag = `"${st.size}-${Math.round(st.mtimeMs)}"`;
+    const type = MIME[path.extname(file)] || 'application/octet-stream', stand = `${st.size}-${Math.round(st.mtimeMs)}`; let etag = etags.get(file)?.stand === stand ? etags.get(file).etag : null;
+    if (!etag) { try { etag = `"${crypto.createHash('sha1').update(fs.readFileSync(file)).digest('base64url').slice(0, 20)}"`; } catch { res.writeHead(404); return res.end('Nicht gefunden'); } etags.set(file, { stand, etag }); }   // nach Inhalt: ein neues Deployment lädt nur wirklich geänderte Dateien neu
     if (req.headers['if-none-match'] === etag) { res.writeHead(304, { ETag: etag }); return res.end(); }   // unverändert: nichts erneut senden (30 Geräte im Schul-WLAN)
     let gz = /gzip/.test(req.headers['accept-encoding'] || '') && /json|javascript|html|css|svg|gltf/.test(type);
     const send = data => { res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache', ETag: etag, ...(gz ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}) }); res.end(data); };
@@ -60,6 +68,7 @@ const server = http.createServer((req, res) => {
   });
 });
 
+const etags = new Map();
 const gzCache = new Map();   // komprimierte Dateien (Karte, Gebäude, Three.js) nur einmal packen
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 2048 });
 wss.on('connection', ws => {
