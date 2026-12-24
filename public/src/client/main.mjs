@@ -288,11 +288,12 @@ function tickGame(dt) {
   s.update(dt, done ? { throttle: 0, brake: 1, steer: 0, handbrake: true } : inp); if (s.mode !== 'sandbox') sounds(race, car); if (s.boxes) { updateItemUi(s); if (!course.arena) drawBoard(s); }
   if (s.mode === 'soccer') updateSoccerUi(s);
   const vc = s.viewCar || car;           // Staffel: Wartende sehen ihr Team fahren
+  if (state.renderer.is3d) state.renderer.strasse = tickGame._nm || '';
   if (state.renderer.is3d && tooSlow()) { setQuality('auto'); $('dim').click(); toast('🗺️ 3D ruckelt auf diesem Gerät – jetzt 2D-Ansicht'); }
   if (done) state.renderer.render(s, null, overviewView(course)); else { state.renderer.render(s); state.drawMini(vc, state.renderer.angle(), s); }
   if (!course.arena) {                                  // aktuelle Straße (kleine Anzeige oben in der Mitte)
     const nowT = performance.now();
-    if (nowT > (tickGame._st || 0)) { tickGame._st = nowT + 250; const nm = state.world.streetAt?.(vc.x, vc.y) || ''; if (nm !== tickGame._nm) { tickGame._nm = nm; if (state.renderer) state.renderer.strasse = nm; setText($('street'), nm ? '📍 ' + nm : ''); $('street').classList.toggle('hidden', !nm); } }
+    if (nowT > (tickGame._st || 0)) { tickGame._st = nowT + 250; const nm = state.world.streetAt?.(vc.x, vc.y) || ''; if (nm !== tickGame._nm) { tickGame._nm = nm; setText($('street'), nm ? '📍 ' + nm : ''); $('street').classList.toggle('hidden', !nm); } }
   }
   if (course.arena) return arenaHud(s, car);
   const lapNow = Math.min(car.lap + 1, race.laps);

@@ -136,6 +136,13 @@
   body.done #street { display: none; }
   @media (min-height: 600px) { #joinBtn { position: sticky; bottom: 10px; z-index: 3; box-shadow: 0 6px 22px rgba(0,0,0,.55); } }      /* immer sichtbar, auch wenn das Formular länger als der Bildschirm ist */
   @media (min-width: 900px) { #lobby > .card { width: min(820px, 100%); } #lobby .kinds { grid-template-columns: repeat(8, minmax(0, 1fr)); } #lobby .kb { font-size: 12px; padding: 8px 2px; white-space: nowrap; } }
+  @media (max-width: 520px) and (orientation: portrait) {        /* Lobby am Handy: kurz halten, damit Name, Farbe und Fahrzeug schnell erreichbar sind */
+    #lobby { padding: 6px; } #lobby > .card { padding: 12px 14px; } #lobby .logoPlate { padding: 5px 10px; margin-bottom: 6px; } #lobby .logoPlate img { height: 42px; }
+    #lobby .mentor { gap: 12px; margin: 2px 0 6px; } #lobby .mentor img { width: 54px; height: 54px; border-width: 2px; } #lobby .bubble { padding: 7px 11px; } #lobby #quote { font-size: 14px; } #lobby .bubble small { font-size: 9.5px; line-height: 1.25; }
+    #lobby .motto { display: none; } #lobby .infobox summary { font-size: 13px; } #lobby h1 { font-size: 21px; margin: 6px 0 2px; } #lobby #joinBox > p { margin: 0; font-size: 14px; } #lobby h2 { margin: 12px 0 5px; }
+    #lobby .sw { width: 36px; height: 36px; } #lobby .kinds { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } #lobby .kb { font-size: clamp(8.5px, 2.75vw, 12px); padding: 4px 1px 6px; border-width: 2px; white-space: nowrap; overflow: hidden; }
+    #lobby .card input[type=text], #lobby .card select { font-size: 16px; padding: 10px 12px; } #lobby .btn:not(.small) { padding: 11px; }
+  }
   @media (max-height: 480px) { #lobby .logoPlate, #lobby .motto { display: none; } body.touch #zoomIn, body.touch #zoomOut { right: 206px; } body.touch #zoomIn { top: 14px; } body.touch #zoomOut { top: 66px; } }      /* Handy quer: Zoom neben die Minikarte, sonst liegt „Gas“ darüber */
   @media (max-width: 520px) and (orientation: portrait) {        /* Handy hochkant: rechts eine Knopfspalte, Minikarte daneben, Texte darunter */
     body.touch #mini { width: min(110px, 26vw); height: min(110px, 26vw); }
@@ -221,7 +228,7 @@ body.touch.soccer.ingame:not(.c-pad):not(.c-finger) #abBar { flex-direction: col
     <h2>Dein Name</h2><input id="nameIn" type="text" maxlength="14" placeholder="Name" autocomplete="off" autocapitalize="words">
     <h2>Deine Farbe</h2><div id="swatches" class="swatches"></div>
     <h2>Dein Fahrzeug</h2><div id="kinds" class="kinds"></div>
-    <h2>Dein Siegerspruch (optional)</h2><input id="sayIn" type="text" maxlength="40" placeholder="z. B. Hat jemand meine Rücklichter gesehen?" autocomplete="off">
+    <h2>Dein Siegerspruch (optional)</h2><input id="sayIn" type="text" maxlength="40" placeholder="z. B. Rücklichter gesehen?" autocomplete="off">
     <p class="muted" style="margin:4px 0 0">Erscheint bei der Siegerehrung, wenn du unter die ersten drei kommst – erst nachdem die Lehrkraft ihn freigegeben hat.</p>
     <h2>Steuerung</h2><select id="ctrl1" class="ctrlsel"></select>
     <div class="row" style="margin-top:8px"><button class="btn small grey keysBtn pcOnly" style="margin:0">⌨️ Tasten belegen</button><button class="btn small grey layBtn touchOnly" style="margin:0">🧩 Tasten verschieben</button></div>

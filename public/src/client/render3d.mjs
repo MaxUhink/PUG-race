@@ -40,6 +40,7 @@ const Q = { lvl: 0, ema: 16, bad: 0, t: 0, fix: false, lahm: 0, zu: 0, probe: fa
 const heute = () => new Date().toDateString();
 const gebremst = () => { try { const [d, l] = (localStorage.getItem('ur-q4s') || '').split('|'); return d === heute() ? Math.min(3, +l || 0) : 0; } catch { return 0; } };      // Stufe, auf die heute im Rennen zurückgeschaltet wurde
 export function setQuality(v) {       // 'auto' oder 0…3
+  if (v === 'auto' && Q.getestet && !Q.fix) { Q.bad = Q.lahm = Q.zu = 0; Q.ema = 16; return; }      // schon gemessen (z. B. zurück aus 2D): Ergebnis behalten
   Q.fix = v !== 'auto' && v !== null && v !== undefined; Q.bad = 0; Q.ema = 16; Q.lahm = Q.zu = 0; Q.fein = false; Q.getestet = false;
   try { Q.lvl = Q.fix ? Math.min(3, Math.max(0, +v || 0)) : Math.min(3, Math.max(0, +localStorage.getItem('ur-q4') || 0)); } catch { Q.lvl = Q.fix ? +v || 0 : 0; }
 }
@@ -688,6 +689,7 @@ export function createRenderer3D(canvas, world, course) {
       o.stars.visible = !!stunned && !(isMe && cockpit); if (o.stars.visible) o.stars.position.y = 2.6 + Math.sin(t * 8) * 0.15;
       const boosting = c.boostT > 0 || (c.flags & 2); o.flame.visible = !!boosting && !(isMe && cockpit);
       if (o.flame.visible) { const f = 0.8 + Math.random() * 0.5; o.flame.scale.set(f, 1, 1); }
+      if (o.out) { o.out.rotation.order = o.body.rotation.order; o.out.rotation.y = o.body.rotation.y; o.out.rotation.z = o.body.rotation.z; }      // Umriss dreht sich beim Schleudern mit
       o.body.visible = !(isMe && cockpit); if (o.out) o.out.visible = !(isMe && cockpit);      // Ich-Perspektive: auch die Kontur ausblenden
       o.shield.visible = !!((c.flags & 8) || (isMe && c.ramT > 0)) && !(isMe && cockpit);
       o.star.visible = !!((c.flags & 16) || (isMe && c.starT > 0)) && !(isMe && cockpit); if (o.star.visible) o.star.material.color.setHSL((t * 0.9) % 1, 1, 0.55);
